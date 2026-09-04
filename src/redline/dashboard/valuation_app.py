@@ -212,7 +212,7 @@ def _render_model_detail(d: dict) -> None:
     if d.get("low_confidence_note"):
         st.caption(data.md_escape(f"Note: {d['low_confidence_note']}"))
 
-    st.markdown("**Base-case free-cash-flow projection**")
+    st.markdown("##### Base-case free-cash-flow projection")
     st.altair_chart(ui.fcf_projection(d["projection"]), use_container_width=True)
     st.dataframe(
         [
@@ -237,11 +237,12 @@ def _render_model_detail(d: dict) -> None:
         f"base per share. Terminal value is {br['terminal_value_fraction']:.0%} "
         f"of enterprise value."
     ))
+    st.markdown("##### Enterprise value: explicit horizon vs. terminal")
     st.altair_chart(ui.ev_split(br), use_container_width=True)
 
     sens = d.get("sensitivity") or {}
     if sens.get("wacc") or sens.get("revenue_growth_shift"):
-        st.markdown("**Sensitivity** (per-share value)")
+        st.markdown("##### Sensitivity, per-share value")
         st.altair_chart(
             ui.sensitivity_tornado(sens, base_per_share=br["per_share"]),
             use_container_width=True,
@@ -264,43 +265,52 @@ def _assumptions_are_placeholder(v: dict) -> bool:
 
 
 def _valuation_card(v: dict, ticker: str) -> None:
-    with st.container(border=True):
-        st.markdown(f"**{ticker}** · {v['company']}")
-        if _assumptions_are_placeholder(v):
-            st.markdown(
-                ":red[**ILLUSTRATIVE — NOT VALIDATED.**] Fed by placeholder "
-                "assumptions (WACC / terminal growth / reference price not yet "
-                "verified) — treat the range as illustrative only."
-            )
-        cols = st.columns(3)
-        cols[0].metric("Conservative", f"${v['bear']:,.0f}",
-                       help="Bear-case per-share estimate (low end of the modeled range).")
-        cols[1].metric("Base case", f"${v['base']:,.0f}",
-                       help="Central per-share estimate from the base-case assumptions.")
-        cols[2].metric("Optimistic", f"${v['bull']:,.0f}",
-                       help="Bull-case per-share estimate (high end of the modeled range).")
-        ref, asof = v.get("ref"), v.get("asof")
-        if ref:
-            # The demo reads a frozen snapshot, so "stale vs. today()" is
-            # meaningless here — show the reference as a fixed as-of fact rather
-            # than a freshness judgment that would silently flip to "stale" ~120
-            # days after the snapshot date. (The staleness check still lives in
-            # _fmt_asof for live use.)
-            disp, _stale = _fmt_asof(asof)
-            suffix = f"reference price ${ref:,.2f} (as of {disp})"
-            st.caption(data.md_escape(f"Estimated value range vs. {suffix}."))
-        st.caption("A modeled range from the company's own reported cash flows — "
-                   "not a recommendation.")
-        if v.get("bear") is not None:
-            st.altair_chart(
-                ui.range_bar(ticker=ticker, bear=v["bear"], base=v["base"],
-                             bull=v["bull"], reference=v.get("ref")),
-                use_container_width=True,
-            )
-        detail = _model_detail(v)
-        if detail:
-            with st.expander("How this was modeled"):
-                _render_model_detail(detail)
+    """One company's modeled range.
+
+    A rule and a heading rather than a bordered card: the border added weight
+    without encoding anything, and the range bar below it is the structural
+    device that actually carries the information.
+    """
+    st.divider()
+    st.markdown(f"#### {ticker} · {v['company']}")
+    if _assumptions_are_placeholder(v):
+        st.markdown(
+            '<span class="severity-pill severity-major">Illustrative — not '
+            "validated</span> Fed by placeholder assumptions (WACC / terminal "
+            "growth / reference price not yet verified); treat the range as "
+            "illustrative only.",
+            unsafe_allow_html=True,
+        )
+    st.markdown(data.md_escape(
+        f"Modeled range **${v['bear']:,.0f}** conservative · "
+        f"**${v['base']:,.0f}** base case · **${v['bull']:,.0f}** optimistic, "
+        "per share."
+    ))
+
+    ref, asof = v.get("ref"), v.get("asof")
+    if ref:
+        # The demo reads a frozen snapshot, so "stale vs. today()" is
+        # meaningless here — show the reference as a fixed as-of fact rather
+        # than a freshness judgment that would silently flip to "stale" ~120
+        # days after the snapshot date. (The staleness check still lives in
+        # _fmt_asof for live use.)
+        disp, _stale = _fmt_asof(asof)
+        st.caption(data.md_escape(
+            f"Estimated value range vs. reference price ${ref:,.2f} (as of {disp})."
+        ))
+    st.caption("A modeled range from the company's own reported cash flows — "
+               "not a recommendation.")
+
+    if v.get("bear") is not None:
+        st.altair_chart(
+            ui.range_bar(ticker=ticker, bear=v["bear"], base=v["base"],
+                         bull=v["bull"], reference=v.get("ref")),
+            use_container_width=True,
+        )
+    detail = _model_detail(v)
+    if detail:
+        with st.expander("How this was modeled"):
+            _render_model_detail(detail)
 
 
 # ---------------------------------------------------------------------------
@@ -321,17 +331,20 @@ def page_overview() -> None:
     )
     banks = _bank_names(conn)
     monitored = _monitored(conn)
-    cols = st.columns(4)
-    cols[0].metric("Companies", "8", help="Fixed watchlist size — quality over coverage.")
-    cols[1].metric("DCF-valued", len(VALUED),
-                   help="Names where an unlevered-FCF DCF is the right tool.")
-    cols[2].metric("Monitored", len(monitored),
-                   help="Tracked, but an FCF-DCF does not apply — not valued here.")
-    cols[3].metric("Not modeled", len(banks),
-                   help="Financial-sector names; a levered/DDM model is required, not built.")
+    # Prose rather than a metric row: four cards for four small integers is
+    # weight without information, and the sentence can carry the *reason* each
+    # bucket exists, which the cards could only hint at in tooltips.
+    st.markdown(
+        f"Of **8** companies on the watchlist, **{len(VALUED)}** are DCF-valued "
+        f"(an unlevered-FCF model is the right tool), **{len(monitored)}** are "
+        f"monitored without a valuation (it is not), and **{len(banks)}** are "
+        "financial-sector names that would need a levered or dividend-discount "
+        "model, which is not built."
+    )
 
     wl = data._watchlist(conn)
     if wl:
+        st.markdown("##### Watchlist by sector")
         st.altair_chart(ui.watchlist_by_sector(wl), use_container_width=True)
 
     st.markdown(
@@ -341,12 +354,12 @@ def page_overview() -> None:
         "FCF-DCF is the wrong tool for them), and financial-sector names are **not "
         "DCF-modeled**. That judgment — using the right tool per business — is the point."
     )
-    with st.container(border=True):
-        st.markdown(
-            "**What this is.** Scheduled monitoring and analyst-style revaluation — "
-            "not real-time, not a sentiment tool, not an alpha generator. Every number "
-            "traces to a filing."
-        )
+    st.divider()
+    st.markdown(
+        "**What this is.** Scheduled monitoring and analyst-style revaluation — "
+        "not real-time, not a sentiment tool, not an alpha generator. Every number "
+        "traces to a filing."
+    )
     st.caption(f"Companion disclosure monitor: [{_EDGAR_APP_URL}]({_EDGAR_APP_URL})")
 
 
@@ -372,24 +385,18 @@ def page_valuations() -> None:
         st.caption("Mechanism demonstration — Cloudflare (NET). Shown to illustrate the "
                    "filing→model pipeline; NET is a high-multiple name and its absolute "
                    "valuation is **not** presented as a target.")
-        c1, c2 = st.columns([3, 2])
-        with c1:
-            st.markdown(
-                f"An **8-K earnings release** (filed {data._humanize_date(m['filed_at'])[0]}) "
-                f"raised management's "
-                f"full-year revenue guidance. Redline extracted the figure and updated the "
-                f"model's year-1 revenue growth "
-                f"**{m['old_growth']:.1%} → {m['new_growth']:.1%}**, then recomputed — "
-                f"with the change linked to the source filing."
-            )
-            st.markdown(f"[View the source 8-K on SEC EDGAR]({_edgar_url(m['accession'])})")
-        with c2:
-            st.metric("Effect on the modeled estimate",
-                      f"{(m['after'] / m['before'] - 1):+.1%}",
-                      help="Relative change in the base-case estimate after the filing's "
-                           "guidance updated the model's year-1 revenue growth.")
-            st.caption("How much the estimate moved after the filing — an illustrative "
-                       "mechanism. No absolute NET valuation is shown; this is not a price target.")
+        st.markdown(
+            f"An **8-K earnings release** (filed {data._humanize_date(m['filed_at'])[0]}) "
+            "raised management's full-year revenue guidance. Redline extracted the "
+            "figure, updated the model's year-1 revenue growth "
+            f"**{m['old_growth']:.1%} → {m['new_growth']:.1%}**, and recomputed — "
+            "moving the modeled estimate "
+            f"**{(m['after'] / m['before'] - 1):+.1%}**, with the change linked back "
+            "to the source filing."
+        )
+        st.markdown(f"[View the source 8-K on SEC EDGAR]({_edgar_url(m['accession'])})")
+        st.caption("An illustrative mechanism. No absolute NET valuation is shown; "
+                   "this is not a price target.")
 
     st.divider()
     st.subheader("Monitored — not DCF-valued")
@@ -417,15 +424,14 @@ def page_disclosure() -> None:
     )
     if not findings:
         # This snapshot carries no flagged events (the disclosure findings live in
-        # the dedicated app's snapshot). Show a deliberate hand-off card so the
+        # the dedicated app's snapshot). Show a deliberate hand-off so the
         # tab reads as intentional, not an empty/unfinished page.
-        with st.container(border=True):
-            st.markdown(
-                "**The disclosure monitor is a dedicated app.**\n\n"
-                "Quarter-over-quarter 10-K/10-Q diff findings and Form 4 correlations "
-                "are served — with full drill-down — at the companion deployment:\n\n"
-                f"→ **[{_EDGAR_APP_URL}]({_EDGAR_APP_URL})**"
-            )
+        st.markdown(
+            "**The disclosure monitor is a dedicated app.**\n\n"
+            "Quarter-over-quarter 10-K/10-Q diff findings and Form 4 correlations "
+            "are served — with full drill-down — at the companion deployment:\n\n"
+            f"→ **[{_EDGAR_APP_URL}]({_EDGAR_APP_URL})**"
+        )
         return
     mats = [f["materiality_max"] for f in findings if f["materiality_max"] is not None]
     if mats:

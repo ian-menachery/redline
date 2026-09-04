@@ -144,8 +144,7 @@ def range_bar(*, ticker: str, bear: float, base: float, bull: float,
         ).encode(x="ref:Q",
                  tooltip=[alt.Tooltip("ref:Q", title="Reference price", format="$,.2f")])
         layers.append(ref)
-    return _themed(alt.layer(*layers).properties(title=f"{ticker} — modeled range vs. reference"),
-                   height=120)
+    return _themed(alt.layer(*layers), height=120)
 
 
 def fcf_projection(projection: list[dict]) -> alt.Chart:
@@ -165,7 +164,7 @@ def fcf_projection(projection: list[dict]) -> alt.Chart:
         tooltip=[alt.Tooltip("year:O", title="Year"), "series:N",
                  alt.Tooltip("value:Q", title="Amount", format="$,.0f")],
     )
-    return _themed(chart.properties(title="Free-cash-flow projection"))
+    return _themed(chart)
 
 
 def ev_split(base_result: dict) -> alt.Chart:
@@ -183,7 +182,7 @@ def ev_split(base_result: dict) -> alt.Chart:
         order="o:Q",
         tooltip=["part:N", alt.Tooltip("value:Q", title="PV ($)", format="$,.0f")],
     )
-    return _themed(chart.properties(title="Enterprise value: explicit vs. terminal"), height=130)
+    return _themed(chart, height=130)
 
 
 def sensitivity_tornado(sensitivity: dict, *, base_per_share: float) -> alt.Chart:
@@ -210,8 +209,7 @@ def sensitivity_tornado(sensitivity: dict, *, base_per_share: float) -> alt.Char
     )
     rule = alt.Chart(alt.Data(values=[{"base": base_per_share}])).mark_rule(
         color=GRAPHITE, strokeDash=[4, 3]).encode(x="base:Q")
-    return _themed(alt.layer(bars, rule).properties(title="Sensitivity (per-share value)"),
-                   height=72 + 54 * len(rows))
+    return _themed(alt.layer(bars, rule), height=72 + 54 * len(rows))
 
 
 # --- disclosure / overview charts ------------------------------------------
@@ -274,7 +272,7 @@ def watchlist_by_sector(rows: list[dict]) -> alt.Chart:
         y=alt.Y("sector:N", title=None, sort="-x"),
         tooltip=["sector:N", alt.Tooltip("count():Q", title="Companies")],
     )
-    return _themed(chart.properties(title="Watchlist by sector"), height=160)
+    return _themed(chart, height=160)
 
 
 def chart_to_spec(chart: alt.Chart) -> dict[str, Any]:
