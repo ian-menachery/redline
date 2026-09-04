@@ -51,7 +51,7 @@ Side channels: the eval harness drives replay mode, which feeds historical filin
 
 **Fair-access constraints (do not violate, per `NOTES.md` §4):**
 - ≤ 10 requests/second across the whole process
-- Descriptive `User-Agent`: `Redline (hatcher.ry@northeastern.edu)`
+- Descriptive `User-Agent`: `Redline (ianmenachery@gmail.com)`
 - Exponential backoff on HTTP 429 / 403 / 5xx (1s → 2s → 4s → ... cap 60s)
 - Three consecutive backoff failures → log to `llm_call_log` (the general error sink for now) and skip the cycle
 
@@ -509,9 +509,9 @@ What lives where:
 | Watchlist (8 tickers + CIKs) | `config/watchlist.yaml` | Pydantic model `Watchlist` |
 | Eval events (3 of 12 planned, with `locked_at`) | `config/eval_events.yaml` | Pydantic model list `EvalEvent` |
 | Prompt templates (versioned text) | `config/prompts/<name>_v<n>.txt` | Pydantic wrapper `PromptTemplate { version, content, output_schema }` |
-| Runtime settings (thresholds, weights, windows, polling cadence, model assignments) | `config/settings.toml` | `pydantic-settings` `RedlineConfig` |
+| Runtime settings (thresholds, weights, windows, polling cadence, model assignments) | `config/settings.toml` | `RedlineConfig` (Pydantic model, stdlib `tomllib` loader) |
 | Pipeline state, content cache, transactions, results | `data/redline.db` | SQLite, via `storage/db.py` |
-| Anthropic API key | `.env` (not committed) | `pydantic-settings` env loader |
+| Anthropic API key | `.env` (not committed) | `python-dotenv` + `os.environ` |
 
 **Watchlist YAML format:**
 ```yaml

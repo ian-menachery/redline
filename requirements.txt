@@ -1,5 +1,10 @@
-# Spike-phase dependencies (Phase 0.5).
-# Graduate to pyproject.toml at Phase 1 start.
+# The canonical install path: `pip install -r requirements.txt`.
+#
+# Runtime dependencies live here rather than in pyproject.toml's
+# [project.dependencies], so `pip install -e .` alone yields a package that
+# cannot import. This file carries both the pins and the editable install, and
+# is what CI and Streamlit Cloud run. Consolidating the two is a deliberate
+# open item, not an oversight -- see NOTES.md.
 # Rev 2026-07-30: dashboards now import redline.dashboard.ui (Altair charts) and
 # redline.dashboard.data (shared query layer); these comment bumps force
 # Streamlit Cloud to reinstall the editable package so new modules deploy.

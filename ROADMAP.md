@@ -47,7 +47,7 @@ Goal: a working end-to-end system that produces eval scores against all 12 event
 
 **Cross-cutting deliverables:**
 
-- **Pydantic everywhere.** `RedlineConfig` (`pydantic-settings`), `Watchlist`, `EvalEvent`, `DiffGateDecision`, `DiffSummary`, `CorrelatorVerdict`, `EvalJudgeVerdict`, `PromptTemplate`.
+- **Pydantic everywhere.** `RedlineConfig` (Pydantic + stdlib `tomllib`), `Watchlist`, `EvalEvent`, `DiffGateDecision`, `DiffSummary`, `CorrelatorVerdict`, `EvalJudgeVerdict`, `PromptTemplate`.
 - **Status-driven pipeline + retry queue.** Implemented in `pipeline.py`. State transitions match `ARCHITECTURE.md` §7.
 - **Replay mode.** Built second-half of Phase 1, after live polling works. Shares code with the eval harness.
 - **Eval harness with hybrid grading.** Binary `pass_criteria` first, LLM-judge fallback. Per-subsystem + global scoring.

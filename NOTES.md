@@ -116,7 +116,7 @@ Other codes (G gift, D return-to-issuer, etc.) are rare and currently ignored. R
 EDGAR's fair-access rules — violation gets HTTP 403 quickly:
 
 - **≤ 10 requests/second**, across the whole IP/process
-- **Descriptive User-Agent** required. Format: `<ProjectName> <contact-email>`. Example: `Redline (hatcher.ry@northeastern.edu)`. A generic `Mozilla/5.0` UA gets blocked.
+- **Descriptive User-Agent** required. Format: `<ProjectName> <contact-email>`. Example: `Redline (ianmenachery@gmail.com)`. A generic `Mozilla/5.0` UA gets blocked.
 - **Exponential backoff on retry.** 1s, 2s, 4s, … cap at 60s. After 3 failures, log and skip.
 - **No commercial scraping at scale.** 10 req/sec is plenty for our 8-ticker watchlist.
 
@@ -364,3 +364,37 @@ module constants, never `SomeConfig().new_field` at import time.** The pipeline
 runs **locally** — Cloud never needs those fields. `tests/test_dashboard_import.py`
 imports both dashboards so a load-time crash fails CI (dashboards are otherwise
 untested per §7, which is how this shipped green at 199 passing).
+
+## §13 — Packaging and pinning: two known open items (2026-09-04)
+
+Both surfaced while verifying the README's claims against a genuinely fresh
+virtualenv. Neither is fixed, and both are deliberate deferrals rather than
+oversights.
+
+**1. Runtime dependencies are not in `pyproject.toml`.** `[project]` declares
+`requires-python` and a `dev` extra, but no `[project.dependencies]`. The runtime
+pins live in `requirements.txt`, which also carries `-e .`. Consequences:
+
+- `pip install -e .` succeeds and produces a package that cannot import — no
+  `edgartools`, no `pydantic`, no `streamlit`. Every `import redline.*` fails.
+- `pip install -e ".[dev]"` installs only ruff/mypy/pytest/pytest-cov, so running
+  it *instead of* the requirements file leaves the suite failing at import.
+- CI sidesteps both: it runs `pip install -r requirements.txt` then installs the
+  dev tools by name, so neither broken path is exercised.
+
+The README now documents `pip install -r requirements.txt` as the only install
+command. Consolidating the metadata is the real fix and is not done.
+
+**2. `edgartools>=3.0` is unpinned, and a fresh install now fails `mypy`.**
+A clean venv resolves to edgartools 5.56.0; the working `.venv` in this repo has
+5.31.0. `mypy src/redline` is clean on 5.31.0 and reports 5 errors on 5.56.0:
+
+```
+src/redline/valuation/xbrl.py:146: Item "None" of "EntityFacts | None" has no attribute "to_dataframe"  [union-attr]
+src/redline/eval/replay.py:51,80,130,134: Name "edgar.EntityFiling" is not defined  [name-defined]
+```
+
+Neither file was edited; this is pure upstream drift across a major version. No
+requirement carries an upper bound and there is no lockfile, so the build is not
+reproducible over time and the README's `mypy` badge is version-dependent. The
+tests themselves pass on both versions (254 passed, 73% coverage).

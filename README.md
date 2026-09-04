@@ -1,10 +1,10 @@
 # Redline
 
-[![CI](https://github.com/ian-menachery/redline/actions/workflows/ci.yml/badge.svg)](https://github.com/ian-menachery/redline/actions/workflows/ci.yml) ![tests](https://img.shields.io/badge/tests-246%20passing-2c7a3f) ![coverage](https://img.shields.io/badge/coverage-%E2%89%A570%25-2c7a3f) ![python](https://img.shields.io/badge/python-3.11%2B-3776ab) ![ruff](https://img.shields.io/badge/lint-ruff-261230) ![mypy](https://img.shields.io/badge/types-mypy-2a6db2) ![llm](https://img.shields.io/badge/llm-OpenAI%20%2B%20Anthropic-1e3a5f) ![dashboard](https://img.shields.io/badge/dashboard-Streamlit-ff4b4b) ![license](https://img.shields.io/badge/license-MIT-lightgrey)
+[![CI](https://github.com/ian-menachery/redline/actions/workflows/ci.yml/badge.svg)](https://github.com/ian-menachery/redline/actions/workflows/ci.yml) ![tests](https://img.shields.io/badge/tests-254%20passing-2c7a3f) ![coverage](https://img.shields.io/badge/coverage-%E2%89%A570%25-2c7a3f) ![python](https://img.shields.io/badge/python-3.11%2B-3776ab) ![ruff](https://img.shields.io/badge/lint-ruff-261230) ![mypy](https://img.shields.io/badge/types-mypy-2a6db2) ![llm](https://img.shields.io/badge/llm-OpenAI%20%2B%20Anthropic-1e3a5f) ![dashboard](https://img.shields.io/badge/dashboard-Streamlit-ff4b4b) ![license](https://img.shields.io/badge/license-MIT-lightgrey)
 
 Scheduled SEC EDGAR monitoring for a fixed 8-ticker watchlist. Detects substantive QoQ/YoY changes in 10-K / 10-Q section disclosures via a three-stage diff filter, joins Form 4 insider transactions to filing events on a ±14-day window, and surfaces flagged events through a Streamlit dashboard. Includes a pre-registered eval harness measuring accuracy against historical filing events.
 
-**Status:** Phase 1 MVP complete, plus a shipped DCF valuation layer (Subsystem 7). **2/3** on the 3 of 12 pre-registered graded events (tag [`eval-pre-registration-v1`](https://github.com/ian-menachery/redline/releases/tag/eval-pre-registration-v1)); the 8-K guidance-extraction eval was separately expanded to a mechanically-selected, locked 12-accession panel (tag [`guidance-eval-registration-v1`](https://github.com/ian-menachery/redline)). 246 tests passing (≥70% coverage, CI-gated). Published results: [`EVAL.md`](EVAL.md). Total real LLM spend across the entire build: **$2.00** ($1.27 OpenAI + $0.73 Anthropic, under a $3 hard cap).
+**Status:** Phase 1 MVP complete, plus a shipped DCF valuation layer (Subsystem 7). **2/3** on the 3 of 12 pre-registered graded events (tag [`eval-pre-registration-v1`](https://github.com/ian-menachery/redline/releases/tag/eval-pre-registration-v1)); the 8-K guidance-extraction eval was separately expanded to a mechanically-selected, locked 12-accession panel (tag [`guidance-eval-registration-v1`](https://github.com/ian-menachery/redline/releases/tag/guidance-eval-registration-v1)). 254 tests passing (73% coverage, ≥70% CI-gated). Published results: [`EVAL.md`](EVAL.md). Total real LLM spend across the entire build: **$2.00** ($1.27 OpenAI + $0.73 Anthropic, under a $3 hard cap).
 
 **Live demos:** [redline-edgar.streamlit.app](https://redline-edgar.streamlit.app/) (disclosure monitor) and [redline-valuations.streamlit.app](https://redline-valuations.streamlit.app/) (DCF valuation dashboard).
 
@@ -23,12 +23,12 @@ Scheduled SEC EDGAR monitoring for a fixed 8-ticker watchlist. Detects substanti
 
 | | |
 |---|---|
-| Watchlist | PLTR · NET · SCHW · KEY · MRNA · VRTX · CVNA · ULTA (4 sectors, $5B–$200B market cap) |
+| Watchlist | PLTR · NET · SCHW · KEY · MRNA · VRTX · CVNA · ULTA (4 sectors; tickers and CIKs in [`config/watchlist.yaml`](config/watchlist.yaml)) |
 | Filing types | 10-K · 10-Q · 8-K · Form 4 |
 | Cadence | 15-minute polling, EDGAR fair-access compliant |
 | LLM provider | OpenAI today (`gpt-4o-mini` cheap-role + `gpt-4o` quality-role), automatic fallover to Anthropic on `insufficient_quota` |
 | Pipeline state machine | `fetched → parsed → analyzed → flagged` with retry queue (3 retries, 1-hour window) |
-| Tests | 246 passing (≥70% coverage) |
+| Tests | 254 passing (73% coverage, ≥70% CI-gated) |
 | Real LLM spend across the entire build | $2.00 ($1.27 OpenAI + $0.73 Anthropic) |
 
 ---
@@ -56,7 +56,7 @@ diff_analyzer  2/2
 
 [PASS] cvna_10k_fy22       liquidity + ADESA acquisition surfaced at materiality 0.9
 [PASS] key_10k_fy22        deposits + rate-environment shift surfaced at materiality 0.9
-[FAIL] pltr_karp_form4_24  documented pre-registration miss — see below
+[FAIL] pltr_karp_form4_2024  documented pre-registration miss — see below
 ```
 
 ### The Karp miss: why the FAIL is a feature
@@ -65,7 +65,7 @@ The PLTR Karp 2024 event was supposed to test whether the correlator catches Ale
 
 The correlator returned `anomalous=True` but the drivers list did **not** name Karp. Investigation:
 
-1. All 24 of Karp's Form 4 transactions in Nov 2024 carry `is_10b5_1=1` — the footnote regex matched on every one of them (`"pursuant to a preexisting Rule 10b5-1 trading plan, entered into on December 12, 2023"`).
+1. All 24 of Karp's Form 4 transactions in Nov 2024 carry `is_10b5_1=1` (counted in the operational DB; the committed `data/demo.db` snapshot holds a 170-row subset of `form4_transactions`) — the footnote regex matched on every one of them (`"pursuant to a preexisting Rule 10b5-1 trading plan, entered into on December 12, 2023"`).
 2. Per [`CLAUDE.md`](CLAUDE.md) §4.4 — a locked scoping decision after critical review — the correlator filters 10b5-1 plan-driven trades from the discretionary set. **The plan filter is non-optional.**
 3. Karp's trades were correctly excluded as plan-driven. The correlator scored other insiders instead.
 4. The eval criterion was written assuming Karp's sales were discretionary. **The criterion is inconsistent with the locked design.**
@@ -94,7 +94,7 @@ flowchart LR
     DB[(SQLite)]
     DASH[Streamlit Dashboard<br/>read-only]
     ALERT[Email/push alerts<br/>Phase 2]
-    EVAL[Eval Harness<br/>12 events]
+    EVAL[Eval Harness<br/>3 of 12 registered]
     REPLAY[Replay Mode<br/>point-in-time]
 
     EDGAR --> POLL --> FETCH --> PARSE
@@ -190,54 +190,70 @@ All locked in [`CLAUDE.md`](CLAUDE.md) §4. Each survived a critical review pass
 ## Tech stack
 
 - **Python 3.11+** with modern type hints throughout
-- **Pydantic v2 + `pydantic-settings`** for all config and every LLM structured output
+- **Pydantic v2** for all config and every LLM structured output (`RedlineConfig` parses `settings.toml` with stdlib `tomllib`; `.env` secrets via `python-dotenv`)
 - **SQLite** — single source of truth (WAL mode; read-only dashboard connection)
 - **`edgartools`** for EDGAR access
 - **OpenAI SDK** + **Anthropic SDK** behind a provider-agnostic client with exception-driven fallover
 - **Streamlit** for the dashboard
-- **pytest** — 246 tests (≥70% coverage, CI-gated) covering parsers, three-stage filter, anomaly signals, eval grader, LLM client, storage, the DCF valuation layer (DCF engine, FCF reconstruction, XBRL ingest, guidance extraction + its precision/recall grader, revaluation hook), and the dashboard chart builders
+- **pytest** — 254 tests (73% coverage, ≥70% CI-gated) covering parsers, three-stage filter, anomaly signals, eval grader, LLM client, storage, the DCF valuation layer (DCF engine, FCF reconstruction, XBRL ingest, guidance extraction + its precision/recall grader, revaluation hook), and the dashboard chart builders
 
 ---
 
 ## How to run
 
 ```bash
-# 1. Setup
-python -m venv .venv
-.venv/Scripts/activate    # or `source .venv/bin/activate` on Unix
-pip install -e . -r requirements.txt
+# 1. Clone
+git clone https://github.com/ian-menachery/redline.git
+cd redline
 
-# 2. Put OPENAI_API_KEY in .env (gitignored). Optionally ANTHROPIC_API_KEY for fallover.
+# 2. Setup. requirements.txt is the only install command you need: it carries the
+#    runtime pins AND an editable install of the package itself (`-e .`).
+#    Do not run `pip install -e .` on its own — pyproject.toml declares no
+#    runtime dependencies, so that yields a package that cannot import.
+python -m venv .venv                 # `py -m venv .venv` if python isn't on PATH
+.venv\Scripts\Activate.ps1           # Windows PowerShell
+# .venv/Scripts/activate             # Windows Git Bash / cmd
+# source .venv/bin/activate          # macOS / Linux
+pip install -r requirements.txt
 
-# 3. Poll EDGAR (first run seeds one filing per watchlist ticker)
+# 3. Set the EDGAR contact. SEC EDGAR fair access requires a genuine contact
+#    address on every request; redline validates it at startup and raises rather
+#    than send a placeholder, so this is not optional for any networked step.
+#    A real address ships in config/settings.toml; override it with your own:
+export REDLINE_EDGAR_UA="Redline (you@example.com)"     # $env:REDLINE_EDGAR_UA on PowerShell
+
+# 4. Put OPENAI_API_KEY in .env (gitignored). Optionally ANTHROPIC_API_KEY for fallover.
+#    Not needed for the dashboard or the test suite.
+
+# 5. Poll EDGAR (first run seeds one filing per watchlist ticker)
 python -m redline.poller --once
 
-# 4. Parse the fetched filings
+# 6. Parse the fetched filings
 python -m redline.fetcher --once
 
-# 5. Run diff analyzer (10-K/10-Q) and correlator (10-K/10-Q/8-K triggers)
+# 7. Run diff analyzer (10-K/10-Q) and correlator (10-K/10-Q/8-K triggers)
 python -m redline.diff.analyzer --once
 python -m redline.correlator.analyzer --once
 
-# 6. View results
+# 8. View results (works with no API key — reads the committed demo snapshot)
 streamlit run src/redline/dashboard/app.py
 
-# 7. Run the eval harness against pre-registered events
+# 9. Run the eval harness against pre-registered events
 python -m redline.eval.harness --all
 # or specific events:
 python -m redline.eval.harness --event key_10k_fy22 --event cvna_10k_fy22
 
-# 8. Continuous (local dev): poller + fetcher + analyzers in a loop
+# 10. Continuous (local dev): poller + fetcher + analyzers in a loop
 python -m redline.poller          # 15-min cadence
 ```
 
 ### Development
 
 ```bash
-pip install -e ".[dev]"    # ruff + mypy + pytest
-ruff check .               # lint
-mypy src/redline           # type-check
-pytest -q                  # 246 tests
+pip install ruff mypy pytest-cov   # dev tools, exactly what CI installs
+ruff check .                       # lint
+mypy src/redline                   # type-check
+pytest -q                          # 254 tests, offline — no API key, no network
 ```
 
 These three run on every push/PR via GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)), matrixed over Python 3.11 and 3.12.
@@ -246,7 +262,16 @@ These three run on every push/PR via GitHub Actions ([`.github/workflows/ci.yml`
 
 ## What I learned
 
-Five things that didn't show up in the planning docs but emerged during the build:
+Five things that didn't show up in the planning docs but emerged during the build.
+
+> **Provenance.** The figures in this section came from Phase 0.5 feasibility runs whose
+> raw outputs (`spike/*.json`, `spike/*.log`) are gitignored, so they are **not
+> reproducible from a clean clone** — read them as build notes, not verified results. The
+> two committed artifacts behind item 1 are
+> [`spike/pltr_10k_riskdiff.md`](spike/pltr_10k_riskdiff.md) and
+> [`spike/pltr_10k_riskdiff_gated.md`](spike/pltr_10k_riskdiff_gated.md). The test and
+> coverage counts above and everything in [`EVAL.md`](EVAL.md) are separate, and those
+> *are* reproducible — see the commands in that file and under Cost transparency.
 
 1. **Risk Factors stickiness is even higher than I assumed.** Two consecutive PLTR 10-Qs were ~99% identical at the paragraph level — only dates, dollar amounts, percentages, and headcount changed within otherwise identical sentences. The canonical-token normalization step was the right call, but its effectiveness varies sharply: it eliminated ~50 cosmetic-only diffs in 10-Q-vs-10-Q but only 3 of 117 in 10-K-vs-10-K. **10-K-vs-10-K is signal-dominated; 10-Q-vs-10-Q is noise-dominated.**
 
@@ -278,6 +303,22 @@ Five things that didn't show up in the planning docs but emerged during the buil
 OpenAI credits carried the build to $1.27; when the OpenAI quota was exhausted,
 the 8-K guidance extraction ran on the automatic Anthropic fallover ($0.73) — $2.00
 total, under the $3 hard cap.
+
+**What of this you can check.** The $1.27 OpenAI subtotal is reproducible from the
+committed snapshot — 598 logged calls, all `provider='openai'`:
+
+```bash
+python -c "import sqlite3; print(sqlite3.connect('data/demo.db').execute(
+  \"SELECT provider, COUNT(*), ROUND(SUM(cost_usd), 4) FROM llm_call_log GROUP BY provider\"
+).fetchall())"
+# -> [('openai', 598, 1.2741)]
+```
+
+The $0.73 Anthropic figure is **not** in any committed database. It lives in the
+operational `data/redline.db`, which is gitignored, and the curated valuation
+snapshot deliberately excludes `llm_call_log`. Take that row as reported, not
+verified. The per-activity rows above come from the same operational DB; the two
+marked `~` are rounded.
 
 ---
 
