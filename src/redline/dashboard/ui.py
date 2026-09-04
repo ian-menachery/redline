@@ -6,12 +6,13 @@ unit-testable and safe to import into any dashboard/page (Altair ships with
 Streamlit, so no new dependency).
 
 Design: the interface behaves like an annotated document, not a dashboard. Six
-palette values and no others; ``redline`` is reserved for flags and negative
-deltas and never used decoratively. Prose and labels are Public Sans, numeric
-figures are IBM Plex Mono with tabular figures so columns align. Charts carry one
-hue, no gridlines beyond a single baseline rule, and a direct label wherever a
-legend would otherwise go. Both dashboards consume these tokens; neither defines
-a color of its own.
+palette values for the interface itself, plus Okabe-Ito for categorical chart
+series; ``redline`` is reserved for flags and negative deltas and never used
+decoratively. Prose and labels are Public Sans, numeric figures are IBM Plex
+Mono with tabular figures so columns align. Single-series charts and continuous
+encodings carry one hue, categorical series carry Okabe-Ito, and no chart draws
+gridlines beyond a single baseline rule. Both dashboards consume these tokens;
+neither defines a color of its own.
 """
 from __future__ import annotations
 
@@ -27,6 +28,15 @@ GRAPHITE = "#5A6169"   # secondary text, axis labels, secondary series
 RULE = "#DDE1E0"       # dividers, chart baseline
 REDLINE = "#B4232A"    # flags, negative deltas, strikethrough only
 LEDGER = "#2C5A63"     # the single positive/emphasis hue
+
+# Categorical series get Okabe-Ito, which is colorblind-safe by construction, in
+# a fixed order so a series' identity never depends on its rank. The six values
+# above cannot do this job: reducing a 3-category encoding to one hue plus
+# graphite forces a reader to infer identity from position. Single-series charts
+# and continuous encodings still use LEDGER; REDLINE stays reserved for flagged
+# points in both cases.
+CATEGORICAL = ["#0072B2", "#E69F00", "#009E73", "#CC79A7", "#56B4E9",
+               "#D55E00", "#F0E442", "#000000"]
 
 _FONT = "Public Sans, -apple-system, Segoe UI, sans-serif"
 _MONO = "IBM Plex Mono, ui-monospace, SFMono-Regular, monospace"
@@ -162,7 +172,7 @@ def fcf_projection(projection: list[dict]) -> alt.Chart:
         y=alt.Y("value:Q", title="Amount (USD)"),
         color=alt.Color("series:N", title=None,
                         scale=alt.Scale(domain=["Free cash flow", "PV of FCF"],
-                                        range=[LEDGER, GRAPHITE])),
+                                        range=CATEGORICAL[:2])),
         tooltip=[alt.Tooltip("year:O", title="Year"), "series:N",
                  alt.Tooltip("value:Q", title="Amount", format="$,.0f")],
     )
@@ -180,7 +190,7 @@ def ev_split(base_result: dict) -> alt.Chart:
         x=alt.X("value:Q", stack="normalize", title="Share of enterprise value",
                 axis=alt.Axis(format="%")),
         color=alt.Color("part:N", title=None, sort=["Explicit horizon", "Terminal value"],
-                        scale=alt.Scale(range=[LEDGER, GRAPHITE])),
+                        scale=alt.Scale(range=CATEGORICAL[:2])),
         order="o:Q",
         tooltip=["part:N", alt.Tooltip("value:Q", title="PV ($)", format="$,.0f")],
     )
@@ -230,8 +240,9 @@ def materiality_hist(materialities: list[float]) -> alt.Chart:
 
 def form4_timeline(trades: list[dict]) -> alt.Chart:
     """Form 4 transactions over time, sized by shares, split buy vs. sell.
-    Sell is the direction a reader is scanning for, so it takes ``redline``;
-    buys take ``ledger`` and everything else recedes to ``graphite``."""
+    Buy/sell/other are categories, not good/bad, so they take Okabe-Ito in
+    fixed order rather than a severity hue. A sell is not a flagged point — the
+    correlator's anomaly verdict is the flag — so ``redline`` stays out of it."""
     rows = []
     for t in trades:
         code = t.get("code")
@@ -248,7 +259,7 @@ def form4_timeline(trades: list[dict]) -> alt.Chart:
         size=alt.Size("shares:Q", legend=None),
         color=alt.Color("side:N", title=None,
                         scale=alt.Scale(domain=["Buy", "Sell", "Other"],
-                                        range=[LEDGER, REDLINE, GRAPHITE])),
+                                        range=CATEGORICAL[:3])),
         tooltip=["date:T", "side:N", alt.Tooltip("shares:Q", format=",.0f"), "insider:N"],
     )
     return _themed(chart, height=200)

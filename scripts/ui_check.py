@@ -36,6 +36,26 @@ FORBIDDEN: dict[str, str] = {
 # shipped UI, and any other file naming a token is a real finding.
 EXCLUDED: frozenset[str] = frozenset({"AGENT_BRIEF.md", "scripts/ui_check.py"})
 
+# Every hex value the design surface is allowed to contain. The first seven are
+# the interface palette (the six section 9 values plus the theme's
+# secondaryBackgroundColor); the rest are Okabe-Ito, which categorical chart
+# series use because one hue cannot separate three categories without making a
+# reader infer identity from position.
+_INTERFACE = {
+    "#F7F8F7",  # paper
+    "#F0F2F1",  # secondaryBackgroundColor
+    "#16191C",  # ink
+    "#5A6169",  # graphite
+    "#DDE1E0",  # rule
+    "#B4232A",  # redline
+    "#2C5A63",  # ledger
+}
+_OKABE_ITO = {
+    "#E69F00", "#56B4E9", "#009E73", "#F0E442",
+    "#0072B2", "#D55E00", "#CC79A7", "#000000",
+}
+PALETTE: frozenset[str] = frozenset(_INTERFACE | _OKABE_ITO)
+
 DASHBOARD = Path("src/redline/dashboard")
 ENTRYPOINTS: tuple[str, ...] = ("app.py", "valuation_app.py")
 SHARED_UI = "ui.py"
@@ -113,6 +133,26 @@ def check_entrypoints() -> list[str]:
     return findings
 
 
+def check_palette() -> list[str]:
+    """No hex value outside :data:`PALETTE` may appear in the design surface.
+
+    This is what keeps "no app defines its own colors" true over time: a stray
+    literal in an app file is a finding, not a style preference.
+    """
+    findings: list[str] = []
+    targets = sorted(DASHBOARD.glob("*.py")) + [Path(".streamlit/config.toml")]
+    for path in targets:
+        if not path.exists():
+            continue
+        text = path.read_text(encoding="utf-8")
+        for value in set(re.findall(r"#[0-9A-Fa-f]{6}", text)):
+            if value.upper() not in PALETTE:
+                findings.append(
+                    f"{path.name}: {value} is outside the sanctioned palette"
+                )
+    return findings
+
+
 def check_shared_ui() -> list[str]:
     """Checks that belong to ``ui.py`` alone.
 
@@ -136,7 +176,9 @@ def check_shared_ui() -> list[str]:
 
 def main() -> int:
     """Run every check; return a process exit code."""
-    findings = check_forbidden() + check_entrypoints() + check_shared_ui()
+    findings = (
+        check_forbidden() + check_palette() + check_entrypoints() + check_shared_ui()
+    )
     if not findings:
         print("ui_check: clean")
         return 0

@@ -298,7 +298,8 @@ legal filings. So the interface behaves like an annotated document, not a dashbo
 primary reading column with a narrower margin column for annotations and flags. Red appears
 only as an annotation, never as decoration.
 
-**Palette.** Six values, no others.
+**Palette.** Six values for the interface, no others. Categorical chart series are
+the one exception — see Charts.
 
 ```
 paper     #F7F8F7   background, cool white, not cream
@@ -350,9 +351,21 @@ information.
 
 Content constrained to 1080px, left aligned, generous left margin.
 
-**Charts.** One hue per chart drawn from ledger or graphite. Redline only for flagged points.
-No legend when a direct label on the series will do. Remove the y gridlines, keep a single
+**Charts.** One hue, drawn from ledger or graphite, for **single-series charts and
+continuous encodings**. **Okabe-Ito, in fixed order, for categorical series** — the
+original "one hue per chart" wording was written for single-series charts and should not
+have displaced a colorblind-safe categorical palette. One hue cannot separate three
+categories without forcing a reader to infer identity from position, and rank-dependent
+identity is exactly what a fixed order prevents. **Redline is reserved for flagged points
+in both cases** and is never a series color.
+
+Legends stay **unboxed** — no border, no fill, top-anchored, graphite labels. Prefer a
+direct label on the series where one will do, but an unboxed legend on a genuinely
+categorical chart is correct, not a fallback. Remove the y gridlines, keep a single
 baseline rule in `rule`. No chart titles inside the plot, use a text heading above it.
+
+The sanctioned set is enforced by `PALETTE` in `scripts/ui_check.py`: any hex literal in
+the dashboard package or `.streamlit/config.toml` outside it is a finding.
 
 **Boldness budget.** The filing stream table is the memorable element: dense, tabular, mono
 figures, tight row rhythm. Everything else stays quiet. No cards, no shadows, no gradients,

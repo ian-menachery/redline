@@ -207,3 +207,23 @@ for one dimension at a time. Nothing is pushed; `master` is untouched at `6345ae
   wants an owner decision rather than being folded into a design commit. Harmless on
   Streamlit Cloud (ephemeral filesystem); locally it means a dashboard run leaves the
   working tree dirty.
+
+### Resolved (2026-09-04, session 2)
+
+- **Section 9 interpretation (a), the "one hue per chart" reading, is resolved and no
+  longer Blocked.** The owner amended the rule: one hue for single-series charts and
+  continuous encodings, Okabe-Ito in fixed order for categorical series, redline reserved
+  for flagged points in both cases, legends unboxed. `AGENT_BRIEF.md` section 9 now says
+  this. Okabe-Ito is restored in `fcf_projection`, `ev_split` and `form4_timeline`, and
+  `scripts/ui_check.py` gained a `PALETTE` constant (7 interface values + 8 Okabe-Ito)
+  plus `check_palette()`, which fails on any hex literal in the dashboard package or
+  `.streamlit/config.toml` outside that set.
+
+  Note: the entry was recorded under **Blocked**, not **Do not retry** — the instruction
+  to remove it from Do-not-retry found nothing there. Do-not-retry held only the
+  headless-Chrome screenshot item, which session 2 addresses separately.
+
+  Side effect worth stating: `REDLINE` is now referenced by no chart at all. It is used
+  only by the `severity-major` CSS rule. That is correct under the amended rule — none of
+  these charts plots a flagged point — but it means the reserved-for-flags hue is
+  currently unexercised in chart code.
