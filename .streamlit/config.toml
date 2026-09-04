@@ -1,13 +1,15 @@
-# Streamlit theme and runtime config for redline.
-# Navy/charcoal accent on light-gray panel base — financial-tooling neutral.
+# Streamlit theme for both Redline dashboards.
+#
+# The base theme only; the two typefaces, the content max-width and the table
+# treatment live in ui.page_css(), which both apps inject at startup. Palette
+# values here must match the six constants in src/redline/dashboard/ui.py.
 
 [theme]
 base = "light"
-primaryColor = "#1e3a5f"
-backgroundColor = "#fafbfc"
-secondaryBackgroundColor = "#eef1f5"
-textColor = "#1f2933"
-font = "sans serif"
+backgroundColor = "#F7F8F7"
+secondaryBackgroundColor = "#F0F2F1"
+textColor = "#16191C"
+primaryColor = "#2C5A63"
 
 [browser]
 gatherUsageStats = false

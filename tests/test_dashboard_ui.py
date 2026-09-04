@@ -75,8 +75,10 @@ def test_pipeline_funnel():
 def test_page_css_is_style_block():
     css = ui.page_css()
     assert css.strip().startswith("<style>") and css.strip().endswith("</style>")
-    # one shared severity/chip system + the chart font, so both apps read alike
-    for token in ("severity-major", "severity-notable", "topic-chip", "Inter"):
+    # one shared severity/chip system + both typefaces + the content measure,
+    # so the two apps cannot drift apart visually
+    for token in ("severity-major", "severity-notable", "topic-chip", "Public Sans",
+                  "IBM Plex Mono", "tabular-nums", "max-width"):
         assert token in css
 
 
