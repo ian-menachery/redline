@@ -31,10 +31,16 @@ FORBIDDEN: dict[str, str] = {
     r"northeastern\.edu": "non-owner contact address",
 }
 
-# These necessarily name the banned tokens: the brief specifies them and this
-# script encodes them. Excluding the pair is not a loophole — neither file is
-# shipped UI, and any other file naming a token is a real finding.
-EXCLUDED: frozenset[str] = frozenset({"AGENT_BRIEF.md", "scripts/ui_check.py"})
+# These necessarily name the banned tokens: the brief specifies them, this script
+# encodes them, and STATE.md logs the decision about them (section 5.1.4 requires
+# recording which commits carry the address). Excluding the three is not a
+# loophole — none is shipped UI, and any other file naming a token is a real
+# finding. The log has to be able to name what it is logging.
+EXCLUDED: frozenset[str] = frozenset({
+    "AGENT_BRIEF.md",
+    "STATE.md",
+    "scripts/ui_check.py",
+})
 
 # Every hex value the design surface is allowed to contain. The first seven are
 # the interface palette (the six section 9 values plus the theme's
