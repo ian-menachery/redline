@@ -171,7 +171,7 @@ phase selection. Treat the whole subsection as **claim-integrity work for redlin
 Blocked**.
 
 `config/settings.toml:47` currently ships
-`edgar_user_agent = "Redline (hatcher.ry@northeastern.edu)"`. That is not the owner's
+`edgar_user_agent = "Redline (`[redacted non-owner address]`)"`. That is not the owner's
 address, and the README claims EDGAR fair-access compliance twice on the back of it — so the
 claim is currently false.
 
@@ -185,7 +185,7 @@ claim is currently false.
 
 2. The loader reads `REDLINE_EDGAR_UA` when set and falls back to the settings value.
    **Validate at load:** if the resolved string lacks `"@"`, raise `RuntimeError` naming
-   `REDLINE_EDGAR_UA` and the required `AppName (email@domain.com)` format. Never fall back
+   `REDLINE_EDGAR_UA` and the required `AppName (you@example.com)` format. Never fall back
    to a placeholder or empty string, and never send a request without a validated contact.
 
    Implementation notes: `RedlineConfig.from_toml` (`src/redline/config.py`) already has an
@@ -200,22 +200,23 @@ claim is currently false.
    test files construct `PollerConfig(edgar_user_agent="Test (t@t)")`, which contains `@`,
    and four load `config/settings.toml` directly.
 
-3. Grep the whole tree for `hatcher` and for `northeastern.edu`, case-insensitive, across
-   all file types including tests, fixtures, notebooks, docs and cached responses. Every hit
-   must be replaced or removed. **Report the full list of files touched.**
+3. Grep the whole tree for **any** email-shaped string, case-insensitive, across all file
+   types including tests, fixtures, notebooks, docs and cached responses. Anything whose
+   local part is not the owner's must be replaced or removed. **Report the full list of
+   files touched.** Stated as an allowlist deliberately: naming the offending address in
+   this brief would republish it, since this file is tracked and public.
 
-   Known tracked hits at the time of writing — `hatcher` in 10 files: `ARCHITECTURE.md`,
-   `NOTES.md`, `config/settings.toml`, and `spikes/{discover,form4_distribution,`
-   `pltr_10k_riskdiff_spike,probe_10q,probe_form4_10b5_1,verify,verify_ciks}.py`.
-   `northeastern.edu` in 13 files: the same three plus those seven and
-   `spikes/{backfill_guidance,guidance_8k_feasibility,valuation_feasibility}.py`. Scope the
+   Resolved at the time of writing — a non-owner address (`[redacted non-owner address]`) appeared in
+   13 tracked files: `ARCHITECTURE.md`, `NOTES.md`, `config/settings.toml`, and 10
+   `spikes/*.py` scripts that called `set_identity` with a hardcoded literal. All replaced.
+   Scope the
    grep to tracked files (`git grep -il`) — an unscoped recursive grep over `.venv/` and the
    SQLite snapshots in `data/` times out.
 
 4. Run:
 
    ```bash
-   git log -S "hatcher.ry" --oneline
+   git log -S "[redacted non-owner address]" --oneline
    ```
 
    **Report the result. Do not rewrite history.** If the address appears in past commits,
@@ -223,14 +224,19 @@ claim is currently false.
    commits: `44f435e`, `d057915`, `4f5616b`, `2721135`, `e8a3733` — so the Blocked entry is
    expected, not a surprise.
 
-5. Add to `scripts/ui_check.py` `FORBIDDEN` (see section 9.1):
+5. `scripts/ui_check.py` must carry a **permanent** contact check (see section 9.1). State
+   it as an allowlist, not a blocklist of specific names:
 
    ```python
-   r"hatcher": "third-party contact address",
-   r"northeastern\.edu": "non-owner contact address",
+   OWNER_ADDRESS = "ianmenachery@gmail.com"
+   _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+   # any match whose local part is not OWNER_ADDRESS is a finding
    ```
 
-   These must stay in the check **permanently** so the address cannot reappear.
+   A blocklist would have to spell the third party's surname and domain into a tracked,
+   public file — the check would publish the address it exists to remove. The allowlist
+   names nobody and catches strictly more: every future non-owner address, not just the
+   known ones. It scans **all** tracked text files with no exclusions.
 
 6. Document `REDLINE_EDGAR_UA` in the README install section. State that SEC EDGAR fair
    access requires a real contact and that the app raises on startup without one. This also
@@ -420,9 +426,10 @@ FORBIDDEN = {
     r"st\.success":        "colored callout box",
     r"st\.info":           "colored callout box",
     r"built with":         "vanity footer",
-    r"hatcher":            "third-party contact address",
-    r"northeastern\.edu":  "non-owner contact address",
 }
+
+# Contacts are an allowlist, handled separately by check_contacts() — see 5.1.5.
+OWNER_ADDRESS = "ianmenachery@gmail.com"
 ```
 
 Per-entrypoint checks loop over both apps and prefix every failure with the filename:

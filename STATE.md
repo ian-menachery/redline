@@ -290,7 +290,7 @@ for one dimension at a time. Nothing is pushed; `master` is untouched at `6345ae
 not written here — it was only reported in chat and in `a9a3f56`'s commit body. A fresh
 session reading STATE.md would have missed it. Corrected now, with the decision.
 
-`git log --all -S "hatcher.ry" --oneline` returns 8 commits. Five are Phase 0.5 and
+`git log --all -S "[redacted non-owner address]" --oneline` returns 8 commits. Five are Phase 0.5 and
 contain the address in file contents:
 
 ```
@@ -320,7 +320,7 @@ Reasons a rewrite was rejected, so this is not reopened:
 2. **Publishing it needs a force push**, which guardrail 5 forbids. Until pushed, local
    and public tags disagree.
 3. **The proposed replacement was itself banned.** The rewrite as first specified targeted
-   `menachery.i@northeastern.edu`, which matches `ui_check.py`'s own `northeastern\.edu`
+   `[redacted non-owner address]`, which matches `ui_check.py`'s own non-owner-address
    FORBIDDEN pattern and contradicts section 5.1.1 ("`ianmenachery@gmail.com` is the only
    contact permitted anywhere in the repo"). It would have reintroduced a banned address
    into all of history and failed the standing check.
@@ -387,8 +387,8 @@ nothing was annotated as stale. Checked four ways:
 Annotating the entries as stale would have written a false record into the only file a
 fresh session reads, so it was not done. The SHAs above remain correct and resolvable.
 
-Related: `git log --all -S "hatcher.ry"` still returns **9** commits and
-`-S "northeastern.edu"` returns **10**. That is the intended state, per the owner decision
+Related: `git log --all -S "[redacted non-owner address]"` still returns **9** commits and
+`-S` on the non-owner domain returns **10**. That is the intended state, per the owner decision
 recorded earlier in this file — history was deliberately left alone. A zero result there
 would mean the rewrite that was explicitly declined had happened after all.
 
@@ -494,7 +494,7 @@ Classified by the local part, not the domain, as instructed.
 |---|---|
 | Email-shaped strings in tracked file contents | **zero** |
 | `mailto:` / contact / User-Agent / maintainer fields | **zero** |
-| `hatcher` / `northeastern` tokens | **zero** |
+| Non-owner address tokens | **zero** |
 | `.env` tracked | no — only `.env.example`, which holds no address |
 | `index.html` (46 KB, the served page) | no address, no `mailto:`, no author string |
 | Git author identity across all history | one only: `Ian Menachery <79431330+ian-menachery@users.noreply.github.com>` |

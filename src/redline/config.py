@@ -142,7 +142,7 @@ class RedlineConfig(BaseModel):
             raise RuntimeError(
                 "EDGAR requires a real contact address, and redline refuses to send "
                 "a placeholder. Set REDLINE_EDGAR_UA, or poller.edgar_user_agent in "
-                'config/settings.toml, to "AppName (email@domain.com)" — got '
+                'config/settings.toml, to "AppName (you@example.com)" — got '
                 f"{resolved_ua!r}."
             )
         return cls(**data)

@@ -15,6 +15,7 @@ Run: ``python scripts/ui_check.py``. Exit 0 clean, 1 with findings on stderr.
 """
 from __future__ import annotations
 
+import pathlib
 import re
 import subprocess
 import sys
@@ -27,9 +28,22 @@ FORBIDDEN: dict[str, str] = {
     r"st\.success": "colored callout box",
     r"st\.info": "colored callout box",
     r"built with": "vanity footer",
-    r"hatcher": "third-party contact address",
-    r"northeastern\.edu": "non-owner contact address",
 }
+
+# Contact addresses permitted anywhere in the repo (AGENT_BRIEF.md 5.1.1): the
+# owner's, plus the GitHub noreply alias that git history is authored under.
+OWNER_ADDRESSES = frozenset({
+    "ianmenachery@gmail.com",
+    "79431330+ian-menachery@users.noreply.github.com",
+})
+
+# RFC 2606 reserves these for documentation; they can never be a real mailbox,
+# which is why placeholders and test fixtures are allowed to use them. Anything
+# outside this set and OWNER_ADDRESSES is a finding.
+_RESERVED_DOMAINS = ("example.com", "example.org", "example.net",
+                     "example.edu", ".invalid", ".test", ".localhost")
+
+_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 
 # These necessarily name the banned tokens: the brief specifies them, this script
 # encodes them, and STATE.md logs the decision about them (section 5.1.4 requires
@@ -74,14 +88,20 @@ TEXT_SUFFIXES = frozenset({".py", ".md", ".toml", ".yaml", ".yml", ".txt", ".cfg
 MAX_EXPANDERS_PER_APP: int | None = None
 
 
-def _tracked_text_files() -> list[str]:
-    """Repo-relative paths of git-tracked text files, minus the exclusions."""
+def _tracked_text_files(*, apply_exclusions: bool = True) -> list[str]:
+    """Repo-relative paths of git-tracked text files.
+
+    ``apply_exclusions`` drops the files that necessarily name the banned design
+    tokens. The contact scan passes ``False``: no file is allowed a non-owner
+    address, including the brief and this script.
+    """
     out = subprocess.run(
         ["git", "ls-files"], capture_output=True, text=True, check=True
     ).stdout.splitlines()
     return [
         p for p in out
-        if p not in EXCLUDED and Path(p).suffix.lower() in TEXT_SUFFIXES
+        if (not apply_exclusions or p not in EXCLUDED)
+        and Path(p).suffix.lower() in TEXT_SUFFIXES
     ]
 
 
@@ -139,6 +159,35 @@ def check_entrypoints() -> list[str]:
     return findings
 
 
+def check_contacts() -> list[str]:
+    """Any contact address that is not the owner's is a finding.
+
+    Stated as an allowlist, not a blocklist of specific names. The earlier form
+    hardcoded a third party's surname and university domain as regexes, which
+    meant this file published the very address it existed to remove — and it was
+    tracked and public. An allowlist names nobody and catches strictly more:
+    any future non-owner address trips it, not just the two known ones.
+
+    Scans every tracked text file with no exclusions. Placeholders are allowed
+    only on RFC 2606 reserved domains, which cannot resolve to a real mailbox —
+    so a doc example is fine and a real third-party address is not.
+    """
+    findings: list[str] = []
+    for path in _tracked_text_files(apply_exclusions=False):
+        try:
+            text = pathlib.Path(path).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        for found in sorted(set(_EMAIL.findall(text))):
+            low = found.lower()
+            if low in OWNER_ADDRESSES:
+                continue
+            if any(low.endswith(d) for d in _RESERVED_DOMAINS):
+                continue
+            findings.append(f"{path}: non-owner contact address {found!r}")
+    return findings
+
+
 def check_palette() -> list[str]:
     """No hex value outside :data:`PALETTE` may appear in the design surface.
 
@@ -183,7 +232,8 @@ def check_shared_ui() -> list[str]:
 def main() -> int:
     """Run every check; return a process exit code."""
     findings = (
-        check_forbidden() + check_palette() + check_entrypoints() + check_shared_ui()
+        check_forbidden() + check_contacts() + check_palette()
+        + check_entrypoints() + check_shared_ui()
     )
     if not findings:
         print("ui_check: clean")
