@@ -213,7 +213,7 @@ def _render_model_detail(d: dict) -> None:
         st.caption(data.md_escape(f"Note: {d['low_confidence_note']}"))
 
     st.markdown("##### Base-case free-cash-flow projection")
-    st.altair_chart(ui.fcf_projection(d["projection"]), use_container_width=True)
+    st.altair_chart(ui.fcf_projection(d["projection"]), width="stretch")
     st.dataframe(
         [
             {
@@ -225,7 +225,7 @@ def _render_model_detail(d: dict) -> None:
             }
             for r in d["projection"]
         ],
-        hide_index=True, use_container_width=True,
+        hide_index=True, width="stretch",
     )
 
     br = d["base_result"]
@@ -238,14 +238,14 @@ def _render_model_detail(d: dict) -> None:
         f"of enterprise value."
     ))
     st.markdown("##### Enterprise value: explicit horizon vs. terminal")
-    st.altair_chart(ui.ev_split(br), use_container_width=True)
+    st.altair_chart(ui.ev_split(br), width="stretch")
 
     sens = d.get("sensitivity") or {}
     if sens.get("wacc") or sens.get("revenue_growth_shift"):
         st.markdown("##### Sensitivity, per-share value")
         st.altair_chart(
             ui.sensitivity_tornado(sens, base_per_share=br["per_share"]),
-            use_container_width=True,
+            width="stretch",
         )
     st.caption("Modeled from the company's own reported cash flows — illustrative, "
                "not a recommendation.")
@@ -305,7 +305,7 @@ def _valuation_card(v: dict, ticker: str) -> None:
         st.altair_chart(
             ui.range_bar(ticker=ticker, bear=v["bear"], base=v["base"],
                          bull=v["bull"], reference=v.get("ref")),
-            use_container_width=True,
+            width="stretch",
         )
     detail = _model_detail(v)
     if detail:
@@ -345,7 +345,7 @@ def page_overview() -> None:
     wl = data._watchlist(conn)
     if wl:
         st.markdown("##### Watchlist by sector")
-        st.altair_chart(ui.watchlist_by_sector(wl), use_container_width=True)
+        st.altair_chart(ui.watchlist_by_sector(wl), width="stretch")
 
     st.markdown(
         "**How the watchlist is treated.** DCF valuations are shown only for "
@@ -436,7 +436,7 @@ def page_disclosure() -> None:
     mats = [f["materiality_max"] for f in findings if f["materiality_max"] is not None]
     if mats:
         st.markdown("##### Finding materiality distribution")
-        st.altair_chart(ui.materiality_hist(mats), use_container_width=True)
+        st.altair_chart(ui.materiality_hist(mats), width="stretch")
     for f in findings:
         summaries = data._diff_summaries_for_event(conn, f["event_id"])
         payload = data._correlator_payload(conn, f["event_id"])

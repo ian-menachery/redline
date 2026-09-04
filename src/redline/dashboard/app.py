@@ -127,7 +127,7 @@ def _render_pipeline(conn: sqlite3.Connection) -> None:
             ("Fetched", counts["fetched"]), ("Parsed", counts["parsed"]),
             ("Analyzed", counts["analyzed"]), ("Flagged", counts["flagged"]),
         ]),
-        use_container_width=True,
+        width="stretch",
     )
     materialities = [
         r["m"] for r in conn.execute(
@@ -135,7 +135,7 @@ def _render_pipeline(conn: sqlite3.Connection) -> None:
     ]
     if materialities:
         st.markdown("##### Finding materiality distribution")
-        st.altair_chart(ui.materiality_hist(materialities), use_container_width=True)
+        st.altair_chart(ui.materiality_hist(materialities), width="stretch")
 
 
 def _render_hero(conn: sqlite3.Connection) -> None:
@@ -439,7 +439,7 @@ def _render_finding_card(conn: sqlite3.Connection, event: dict) -> None:
                     f"**Insider (Form 4) transactions within ±{_FORM4_WINDOW_DAYS} days** "
                     f"({len(txs)} total)"
                 )
-                st.altair_chart(ui.form4_timeline(txs), use_container_width=True)
+                st.altair_chart(ui.form4_timeline(txs), width="stretch")
                 st.dataframe(
                     [
                         {
@@ -452,7 +452,7 @@ def _render_finding_card(conn: sqlite3.Connection, event: dict) -> None:
                         }
                         for t in txs
                     ],
-                    use_container_width=True, hide_index=True,
+                    width="stretch", hide_index=True,
                 )
 
 
