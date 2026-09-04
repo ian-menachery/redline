@@ -10,7 +10,7 @@ Measured 2026-09-04 by running the §5 gate, not by reading code.
 
 | Repo | Clarity | Clean-clone | Live proof | Claim integrity | Finding | Total |
 |---|---|---|---|---|---|---|
-| redline | 1 | 2 | 2 | 2 | 1 | **8**/10 |
+| redline | 2 | 2 | **1** | 2 | 2 | **9**/10 |
 | pmra | 2 | 1 | 2 | 2 | 2 | **9**/10 *(survey-derived, gate not yet run — runs at Phase 2 activation)* |
 | dealflow | 1 | 0 | 0 | 0 | 0 | **1**/10 *(survey-derived; Phase 3 scores README clarity + finding only)* |
 
@@ -106,3 +106,90 @@ require committing the spike artifacts — an owner decision, logged under Block
 ## Do not retry
 
 - *(empty)*
+
+---
+
+## Session 1 close-out (2026-09-04)
+
+**Phase 1 target met: redline 9/10.** Live proof is the one dimension that did not
+reach 2, and it regressed from 2 to 1 *because of* this session's design work — see
+Blocked. Phase 2 (pmra) is not started.
+
+Iterations used: 7 of 12. Branches are **stacked**, not independent, because every
+README dimension touches the same first screen and independent branches off `master`
+would conflict:
+
+```
+master 6345ae9
+ └─ pass/redline-claim-integrity   082be9f, a9a3f56, 264738f, +STATE
+     └─ pass/redline-clarity        480bc8c
+         └─ pass/redline-finding    9769d3c
+             └─ pass/redline-design-tokens      949cbf1
+                 └─ pass/redline-design-valuation   9bb1506
+                     └─ pass/redline-design-app        acefb40
+```
+
+Review the tip (`pass/redline-design-app`) to see everything, or each branch in turn
+for one dimension at a time. Nothing is pushed; `master` is untouched at `6345ae9`.
+
+### Completed, continued
+
+- [2026-09-04] redline: **clarity** 1 → 2, branch `pass/redline-clarity`, `480bc8c`.
+  The opening required seven unglossed domain terms before the first period. Rewritten
+  to define each filing type in passing and state the premise, then name the two
+  problems that make this harder than `diff`. 254 passed, ruff clean.
+- [2026-09-04] redline: **finding** 1 → 2, branch `pass/redline-finding`, `9769d3c`.
+  Added a question-and-answer block at README line 35, ~220 lines above install. States
+  the falsifiable question, how grading is locked, and the answer split by subsystem.
+  The correlator's 0/1 leads as the more useful half. Both guidance numbers appear
+  together (1.000/1.000 on revenue, 0.714 raw) rather than only the flattering one.
+- [2026-09-04] redline: **section 9 design pass**, 3 commits, all `ui_check` clean.
+  `949cbf1` tokens: palette 11 scattered hex values → 6 named constants, Public Sans +
+  IBM Plex Mono with tabular figures, gridlines → single baseline rule, all
+  `cornerRadius` dropped, 1080px content measure.
+  `9bb1506` valuation app: both metric rows and all three bordered containers removed,
+  `st.columns([3, 2])` collapsed to single column, 5 in-plot chart titles → text headings.
+  `acefb40` disclosure monitor: `st.columns([3, 1])` reading column + Flags margin rail,
+  3-metric hero row removed, finding cards de-bordered, both inline `style="color:#..."`
+  spans replaced with a shared `.dim` class, last 3 chart titles moved out,
+  `_pipeline_counts()` extracted so hero prose and funnel share one set of queries.
+  Verified with `streamlit.testing.v1.AppTest`: both apps execute clean with **zero**
+  `st.metric` elements remaining. Neither app now contains a hex value.
+
+### Blocked, continued
+
+- [2026-09-04] redline: **`Screenshot.png` is now stale and Live proof dropped 2 → 1.**
+  It depicts the pre-redesign navy UI, so the README's only visual proof no longer
+  matches the shipped app. Both hosted URLs still return 303. **This needs Ian's hands**
+  — see Do not retry. Until a fresh capture lands, the README shows a design that no
+  longer exists, which is a claim-integrity problem as much as a Live-proof one.
+- [2026-09-04] redline: **`use_container_width` is past its removal date.** Streamlit
+  emits "will be removed after 2025-12-31" on ~15 call sites across both dashboards;
+  today is 2026-09-04, so it survives on warning only. If Streamlit Cloud upgrades, both
+  hosted apps break. Migrating to `width='stretch'` touches every chart and dataframe
+  call — a behaviour change across the render surface, so it needs an owner decision
+  rather than being folded into a design commit.
+- [2026-09-04] redline: **two section 9 interpretations need review.** (a) "One hue per
+  chart" cannot separate 2 series in `fcf_projection`/`ev_split` or 3 in
+  `form4_timeline`; read as one hue per *series role*, ledger/graphite/redline only.
+  This displaced an Okabe-Ito palette chosen for colorblind safety — the replacements
+  separate on lightness as well as hue, so CVD legibility should not regress, but that
+  is reasoning, not a measurement. (b) Legends kept on those three charts, unboxed and
+  top-anchored; section 9 bans boxed legends and direct-labelling grouped bars is
+  fragile.
+
+### Do not retry
+
+- [2026-09-04] **Headless-Chrome screenshot capture of the Streamlit dashboards.**
+  Two attempts, both produced unhydrated frames; Chrome's `--screenshot` fires on the
+  load event and `--virtual-time-budget` advances virtual time past the websocket
+  handshake Streamlit needs to render.
+  - Attempt 1: `--virtual-time-budget=25000` → dark skeleton placeholder (17 KB).
+  - Attempt 2: `--virtual-time-budget=90000 --run-all-compositor-stages-before-draw
+    --force-prefers-color-scheme=light --disable-background-timer-throttling`, apps
+    pre-warmed with a `?embed=true` request first → blank frame (13.5 KB). The frame
+    *was* `#F7F8F7` paper, which at least confirms the new theme applies.
+  Playwright would solve this and guardrail 2 forbids installing it. **Ian should capture
+  both dashboards by hand** (`streamlit run src/redline/dashboard/app.py`, and the
+  valuation app) and save them as `Screenshot.png` and `docs/valuation_dashboard.png`;
+  the second path is already named in the `README.md` TODO comment that is still open.
