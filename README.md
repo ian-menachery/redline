@@ -32,6 +32,34 @@ It surfaces information; it does not tell anyone what to buy. No trade signals, 
 targets, and nothing described as "real-time" — EDGAR's fair-access policy caps how often
 anyone may poll it, so "scheduled monitoring" is the honest description.
 
+## The question, and what came back
+
+> **Question.** Can a filing-diff pipeline surface the substantive disclosure changes a
+> human analyst would flag, without drowning in the copy-paste that dominates these
+> documents — and does joining insider trades to filing events add anything once
+> pre-scheduled trades are excluded?
+>
+> **Graded how.** Against historical filing events pre-registered and locked *before* the
+> system was pointed at them, each carrying a `locked_at` timestamp in
+> [`config/eval_events.yaml`](config/eval_events.yaml). Fresh events go to a separate
+> live-operation log and never enter the graded set, so cherry-picking is structurally
+> prevented rather than promised.
+
+**Answer: yes for disclosure diffing (2/2), no for insider correlation (0/1) — and the
+"no" is the more useful half.** The correlator declined to flag the trades the criterion
+expected, because every one of them was a pre-scheduled 10b5-1 sale. The criterion was
+wrong, not the system; because it was locked first, that became a documented finding
+instead of a quiet edit.
+
+On the separately-locked 12-accession 8-K panel, revenue guidance — the only figure the
+valuation model actually consumes — scored precision and recall of **1.000 / 1.000**.
+Across *all* extracted metrics, including ones the pipeline never uses, raw precision was
+**0.714**. Both numbers are published; the second is the one to quote when someone asks
+what breaks.
+
+Scorecard and the full reasoning on the miss are [below](#the-headline-result). The
+generated report is [`EVAL.md`](EVAL.md).
+
 **Status:** Phase 1 MVP complete, plus a shipped DCF valuation layer (Subsystem 7). **2/3** on the 3 of 12 pre-registered graded events (tag [`eval-pre-registration-v1`](https://github.com/ian-menachery/redline/releases/tag/eval-pre-registration-v1)); the 8-K guidance-extraction eval was separately expanded to a mechanically-selected, locked 12-accession panel (tag [`guidance-eval-registration-v1`](https://github.com/ian-menachery/redline/releases/tag/guidance-eval-registration-v1)). 254 tests passing (73% coverage, ≥70% CI-gated). Published results: [`EVAL.md`](EVAL.md). Total real LLM spend across the entire build: **$2.00** ($1.27 OpenAI + $0.73 Anthropic, under a $3 hard cap).
 
 **Live demos:** [redline-edgar.streamlit.app](https://redline-edgar.streamlit.app/) (disclosure monitor) and [redline-valuations.streamlit.app](https://redline-valuations.streamlit.app/) (DCF valuation dashboard).
