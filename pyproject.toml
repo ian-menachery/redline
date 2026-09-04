@@ -24,8 +24,10 @@ omit = ["*/__main__.py"]
 [tool.ruff]
 line-length = 100
 target-version = "py311"
-# spike/ holds throwaway feasibility diagnostics, not shipped code.
-extend-exclude = ["spike"]
+# spikes/ holds throwaway Phase 0.5 feasibility diagnostics, not shipped code.
+# They are excluded from lint deliberately: they are a record of what was probed
+# and when, not code anyone maintains. See spikes/README.md.
+extend-exclude = ["spikes"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]

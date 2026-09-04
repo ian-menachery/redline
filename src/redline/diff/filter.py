@@ -12,7 +12,7 @@ Surviving changes reference the ORIGINAL text — so Stage 2 and Stage 3 see
 human-readable wording, not the sentinel-laden normalized form.
 
 These regexes were validated during the Phase 0.5 PLTR FY22 vs FY23 10-K
-spike (see NOTES.md §1 and spike/pltr_10k_riskdiff_spike.py).
+spike (see NOTES.md §1 and spikes/pltr_10k_riskdiff_spike.py).
 """
 from __future__ import annotations
 

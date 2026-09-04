@@ -317,11 +317,11 @@ These three run on every push/PR via GitHub Actions ([`.github/workflows/ci.yml`
 Five things that didn't show up in the planning docs but emerged during the build.
 
 > **Provenance.** The figures in this section came from Phase 0.5 feasibility runs whose
-> raw outputs (`spike/*.json`, `spike/*.log`) are gitignored, so they are **not
+> raw outputs (`spikes/*.json`, `spikes/*.log`) are gitignored, so they are **not
 > reproducible from a clean clone** — read them as build notes, not verified results. The
 > two committed artifacts behind item 1 are
-> [`spike/pltr_10k_riskdiff.md`](spike/pltr_10k_riskdiff.md) and
-> [`spike/pltr_10k_riskdiff_gated.md`](spike/pltr_10k_riskdiff_gated.md). The test and
+> [`spikes/pltr_10k_riskdiff.md`](spikes/pltr_10k_riskdiff.md) and
+> [`spikes/pltr_10k_riskdiff_gated.md`](spikes/pltr_10k_riskdiff_gated.md). The test and
 > coverage counts above and everything in [`EVAL.md`](EVAL.md) are separate, and those
 > *are* reproducible — see the commands in that file and under Cost transparency.
 

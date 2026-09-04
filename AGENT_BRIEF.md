@@ -143,7 +143,7 @@ number:
 git ls-files 'src/redline/*.py' | xargs wc -l | tail -1   # package source — report this
 git ls-files 'tests/*.py'       | xargs wc -l | tail -1
 git ls-files 'scripts/*.py'     | xargs wc -l | tail -1
-git ls-files 'spike/*.py'       | xargs wc -l | tail -1   # throwaway diagnostics
+git ls-files 'spikes/*.py'       | xargs wc -l | tail -1   # throwaway diagnostics
 git ls-files '*.py'             | xargs wc -l | tail -1   # everything, for reference only
 ```
 
@@ -205,10 +205,10 @@ claim is currently false.
    must be replaced or removed. **Report the full list of files touched.**
 
    Known tracked hits at the time of writing — `hatcher` in 10 files: `ARCHITECTURE.md`,
-   `NOTES.md`, `config/settings.toml`, and `spike/{discover,form4_distribution,`
+   `NOTES.md`, `config/settings.toml`, and `spikes/{discover,form4_distribution,`
    `pltr_10k_riskdiff_spike,probe_10q,probe_form4_10b5_1,verify,verify_ciks}.py`.
    `northeastern.edu` in 13 files: the same three plus those seven and
-   `spike/{backfill_guidance,guidance_8k_feasibility,valuation_feasibility}.py`. Scope the
+   `spikes/{backfill_guidance,guidance_8k_feasibility,valuation_feasibility}.py`. Scope the
    grep to tracked files (`git grep -il`) — an unscoped recursive grep over `.venv/` and the
    SQLite snapshots in `data/` times out.
 

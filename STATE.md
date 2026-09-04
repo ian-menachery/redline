@@ -353,3 +353,20 @@ only, so this does not recur.
 
 Note: no line count has ever appeared in `README.md` — the figure existed only in this
 file's gate records. Nothing in the README needed correcting.
+
+### Annotation: `spike/` is now `spikes/` (2026-09-04)
+
+Entries above reference `spike/*.py`, `spike/*.json` and `spike/*.log`. That directory was
+renamed to `spikes/` wholesale — all 14 scripts and both committed `.md` artifacts, with
+`git mv` so history follows. Those earlier paths are stale; the entries are annotated here
+rather than edited, per guardrail 6.
+
+Also corrected: the session-1 entry says "10 × `spike/*.py`" for the address purge. Ten was
+the number of spike files containing the *address*; **twelve** call `set_identity`, out of
+14 `.py` files in the directory. The purge count of 13 tracked files repo-wide was right.
+
+`spikes/README.md` names what each script was for and states the four ways it sits outside
+the package: not packaged (`packages.find where = ["src"]`), not linted
+(`extend-exclude = ["spikes"]`), not imported by `src/`, `tests/` or `scripts/`, and not
+covered. Verified: the only `spike` mentions left in `src/` were two stale path comments in
+`diff/filter.py` and `valuation/guidance.py`, both repointed.

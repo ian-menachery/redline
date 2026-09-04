@@ -34,9 +34,9 @@ Thumbs.db
 desktop.ini
 
 # Spike scratch + runtime outputs (graduate or delete before Phase 1)
-spike/scratch/
-spike/*.json
-spike/*.log
+spikes/scratch/
+spikes/*.json
+spikes/*.log
 
 # Local Claude session artifacts
 .claude/

@@ -1,7 +1,7 @@
 """8-K earnings-guidance extraction — the differentiated "flagged change ->
 model input" hook (Subsystem 7).
 
-Phase 0b (`spike/guidance_8k_feasibility.py`) verified guidance is reliably
+Phase 0b (`spikes/guidance_8k_feasibility.py`) verified guidance is reliably
 present in 8-K EX-99.1 earnings releases (~0.80 of item-2.02 releases) — unlike
 the MD&A, where it is absent (NOTES §6). This module:
 
