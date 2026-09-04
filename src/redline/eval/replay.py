@@ -26,8 +26,15 @@ import datetime
 import logging
 import sqlite3
 from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 import edgar
+
+if TYPE_CHECKING:
+    # EntityFiling is not re-exported at the top level of ``edgar`` on any
+    # version we support — it lives in ``edgar.entity``. Annotation-only, so it
+    # stays behind TYPE_CHECKING and costs nothing at import time.
+    from edgar.entity import EntityFiling
 
 from redline.config import RedlineConfig
 from redline.correlator.analyzer import run_once as correlator_run_once
@@ -48,7 +55,7 @@ def _now_iso() -> str:
 
 
 def _ensure_filings_seen_row(
-    conn: sqlite3.Connection, filing: edgar.EntityFiling,
+    conn: sqlite3.Connection, filing: EntityFiling,
 ) -> str:
     """Insert (idempotently) one filings_seen row at status='fetched'.
 
@@ -77,7 +84,7 @@ def _ensure_filings_seen_row(
 
 def _fetch_period_filing(
     *, ticker: str, form: str, period_label: str,
-) -> edgar.EntityFiling | None:
+) -> EntityFiling | None:
     """Find the filing for ``ticker`` of ``form`` covering ``period_label``.
 
     ``period_label`` examples: ``"FY2022"`` -> period_of_report = 2022-12-31
@@ -127,11 +134,11 @@ def _period_label_to_iso(label: str) -> str | None:
 
 def _find_prior_period_10k(
     *, ticker: str, current_filed_date: str,
-) -> edgar.EntityFiling | None:
+) -> EntityFiling | None:
     """The 10-K filed immediately before ``current_filed_date`` for ``ticker``."""
     company = edgar.Company(ticker)
     candidates = company.get_filings(form="10-K")
-    best: edgar.EntityFiling | None = None
+    best: EntityFiling | None = None
     best_date = ""
     for f in candidates:
         fd = str(f.filing_date)

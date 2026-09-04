@@ -143,7 +143,13 @@ def run_once(config: RedlineConfig, conn: sqlite3.Connection) -> dict:
         ticker = row["ticker"]
         cik = row["cik"]
         try:
-            df = edgar.Company(ticker).get_facts().to_dataframe()
+            # get_facts() is Optional: a company with no XBRL facts returns None.
+            # Unguarded, this surfaced as an opaque
+            # "NoneType has no attribute to_dataframe" in the failure reason.
+            facts = edgar.Company(ticker).get_facts()
+            if facts is None:
+                raise ValueError("no XBRL company facts published")
+            df = facts.to_dataframe()
             n = _upsert_facts(conn, cik=cik, df=df)
             ingested += 1
             per_company.append({"ticker": ticker, "cik": cik, "facts_upserted": n})

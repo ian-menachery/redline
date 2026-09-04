@@ -398,3 +398,28 @@ Neither file was edited; this is pure upstream drift across a major version. No
 requirement carries an upper bound and there is no lockfile, so the build is not
 reproducible over time and the README's `mypy` badge is version-dependent. The
 tests themselves pass on both versions (254 passed, 73% coverage).
+
+### §13 addendum — the edgartools drift was our bug, not upstream's (2026-09-04)
+
+Resolved. The diagnosis above was wrong in an instructive way.
+
+`mypy` was clean on 5.31.0 and reported 5 errors on 5.56.0, which looked like upstream
+drift. It was not. **5.31.0 ships no `py.typed`; 5.56.0 added one.** With
+`ignore_missing_imports = true`, mypy treated the whole `edgar` package as untyped on
+5.31.0 and never checked an attribute against it. 5.56.0 made the surface visible and mypy
+immediately found two things that had been wrong the whole time:
+
+1. `edgar.EntityFiling` **does not exist on either version** — the type lives at
+   `edgar.entity.EntityFiling`. The annotation only survived because
+   `from __future__ import annotations` makes it a string that is never evaluated. Four
+   sites in `eval/replay.py`. Now imported from `edgar.entity` under `TYPE_CHECKING`.
+2. `Company.get_facts()` is typed `Optional[EntityFacts]` and `xbrl.py` called
+   `.to_dataframe()` on it unguarded. A company publishing no XBRL facts would have hit
+   `AttributeError: 'NoneType' object has no attribute 'to_dataframe'`, absorbed by the
+   loop's `except Exception` and reported as that opaque string instead of a reason. Now
+   guarded with an explicit `ValueError("no XBRL company facts published")`.
+
+Both fixes are version-agnostic: mypy is clean and 256 tests pass on **both** 5.31.0 and
+5.56.0. `requirements.txt` now pins `edgartools==5.56.0` — the version actually verified
+against, and the one whose `py.typed` keeps this class of error visible in future. Pinning
+back to 5.31.0 would have restored the false clean.
