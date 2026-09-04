@@ -193,3 +193,17 @@ for one dimension at a time. Nothing is pushed; `master` is untouched at `6345ae
   both dashboards by hand** (`streamlit run src/redline/dashboard/app.py`, and the
   valuation app) and save them as `Screenshot.png` and `docs/valuation_dashboard.png`;
   the second path is already named in the `README.md` TODO comment that is still open.
+
+### Blocked, addendum
+
+- [2026-09-04] redline: **`db.connect(read_only=True)` is not read-only at the file
+  level.** `src/redline/storage/db.py` sets `PRAGMA query_only=ON`, which blocks writes
+  via SQL but does not stop SQLite from writing to the file itself. Running either
+  dashboard locally dirtied the committed `data/valuation_demo.db` (same 176128 bytes,
+  internal page churn), which `git status` then reports as a modified tracked file — one
+  careless `git add` from committing snapshot churn. The fix is opening with the URI form
+  `sqlite3.connect("file:...?mode=ro", uri=True)`. It only affects the two dashboard
+  callers, but it changes connection behaviour in a module every subsystem imports, so it
+  wants an owner decision rather than being folded into a design commit. Harmless on
+  Streamlit Cloud (ephemeral filesystem); locally it means a dashboard run leaves the
+  working tree dirty.
