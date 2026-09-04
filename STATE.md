@@ -395,3 +395,111 @@ would mean the rewrite that was explicitly declined had happened after all.
 The working tree is a separate matter and *is* clean: zero hits outside the three
 excluded log/spec files (`AGENT_BRIEF.md`, `STATE.md`, `scripts/ui_check.py`), which name
 the tokens by design.
+
+---
+
+## Phase 2 — pmra (2026-09-04)
+
+Preflight: `git -C C:/users/ianme/projects/PMRA rev-parse --show-toplevel` →
+`C:/Users/ianme/projects/PMRA`. Protected branch `main`, clean, in sync with origin.
+All pmra git calls were `git -C`-scoped; a bare `git` in this session's cwd resolves to
+redline.
+
+### Baseline, measured before any change
+
+| Repo | Clarity | Clean-clone | Live proof | Claim integrity | Finding | Total |
+|---|---|---|---|---|---|---|
+| pmra | 2 | **0** | 2 | **1** | 2 | **7**/10 |
+
+Clean-clone was **0, not 1**. The rule is that a README whose only stated install path
+cannot be followed literally scores 0, and `make install` / `make run` was the only stated
+path — `make: command not found` on this machine. Three further defects in that block,
+which would have bitten even with `make` present:
+`requirements.txt` is runtime-only so `pytest` was absent; `PYTHONPATH=src` is required to
+start the app (`python -m research.app` → `ModuleNotFoundError`); and `cp` /
+`.venv/bin/python` are POSIX-only.
+
+Claim integrity was **1, not 2** — see below.
+
+**Gate output, fresh venv, 2026-09-04:**
+
+```
+py -m venv <venv>
+<venv>\Scripts\python -m pip install -r requirements.txt -r requirements-dev.txt -q
+<venv>\Scripts\python -m pytest -q                          # 277 passed in 89s
+<venv>\Scripts\python -m pytest -q --cov=research            # TOTAL 79%, floor 70 reached
+<venv>\Scripts\python -m mypy src                            # Success, 14 source files
+<venv>\Scripts\python -m ruff check src tests                # 49 errors (unpinned ruff 0.16.6)
+<venv2>\Scripts\python -m ruff check src tests               # clean (locked ruff 0.15.17)
+```
+
+Line split: `src` **4,619** · tests 2,712 · backtest 406 · scripts 223 · all 7,960. The
+README's "~4,600 LOC" is source-scoped and accurate — no correction needed, unlike redline.
+
+### Completed
+
+- [2026-09-04] pmra: **clean-clone 0 → 2**, branch `pass/pmra-clean-clone`, `36242b5`.
+  Canonical path is now plain `python`, verified literally end to end: install exit 0, then
+  277 passed, exit 0. Both requirements files listed, `PYTHONPATH=src` documented with the
+  reason, POSIX forms given, and the lockfile variant added — `make install-locked` existed
+  in the Makefile but appeared in neither the README prose nor its targets table, despite
+  being what CI installs. `make` retained as an optional convenience wrapper.
+- [2026-09-04] pmra: **claim integrity 1 → 2**, branch `pass/pmra-claim-integrity`,
+  `006db3b`. Five load-bearing numbers now sit in a table beside the command that
+  reproduces them offline from committed data, all verified verbatim against
+  `backtest/behavioral/analyze.py` output: 4,610 (`priced rows: 4610`), 1,901
+  (`distinct events: 1901`), −0.058/ct with t=−5.35, t=+1.08, and the deep-favorite
+  t≈2.6 (`t=+2.64`). Two bullets that cannot be checked from the repo now say so: the
+  arbitrage figures (1,796 events, ~7% overround) come from an uncommitted earlier pass,
+  and the forecasting figures plus the $6.97 spend come from the gitignored flywheel DB
+  (only `data/.gitkeep` is committed). Also corrected `backtest/README.md`, which claimed
+  `analyze.py` "reproduces every §3 number" — it covers the behavioral pass only, and that
+  sentence was what a reader would have relied on to think the arbitrage row was checkable.
+
+### Final
+
+| Repo | Clarity | Clean-clone | Live proof | Claim integrity | Finding | Total |
+|---|---|---|---|---|---|---|
+| pmra | 2 | 2 | 2 | 2 | 2 | **10**/10 |
+
+Section 9 does not apply — pmra has no Streamlit app, and `scripts/ui_check.py` is a
+redline artifact.
+
+### Live proof: current, but the deploy pipeline is broken
+
+`https://ian-menachery.github.io/prediction-market-research-assistant/` returns **200**, and
+the served bytes are **identical** to the committed `index.html`
+(md5 `490d9f19746ad308f873bb275f366363`, 46,496 bytes both sides). So it is not a stale
+build — scored 2.
+
+**But currency is coincidental.** The Pages build history:
+
+| Commit | Date | Status |
+|---|---|---|
+| `5d6d88d7` | 2026-07-31 | **built** — last success |
+| `2582da7c` | 2026-08-06 | **errored** — "Page build failed" |
+| `cf353382` | 2026-08-06 | **building** — stuck for ~1 month |
+
+`index.html` is byte-identical at `5d6d88d7` and at HEAD, because both later commits were
+docs-only. So the last *successful* build already contained the current page. **The next
+edit to `index.html` will not deploy.** `gh api .../pages` reports
+`"status": "errored"`, `build_type: "legacy"`. Repo Actions runs are all green — this is the
+legacy Pages builder, not CI. Not fixed: it is infrastructure, outside the pass's remit.
+
+### Identity audit — clean, nothing to change
+
+Classified by the local part, not the domain, as instructed.
+
+| Check | Result |
+|---|---|
+| Email-shaped strings in tracked file contents | **zero** |
+| `mailto:` / contact / User-Agent / maintainer fields | **zero** |
+| `hatcher` / `northeastern` tokens | **zero** |
+| `.env` tracked | no — only `.env.example`, which holds no address |
+| `index.html` (46 KB, the served page) | no address, no `mailto:`, no author string |
+| Git author identity across all history | one only: `Ian Menachery <79431330+ian-menachery@users.noreply.github.com>` |
+| Other name tokens | "Ian Menachery" ×3 (prose), "ian-menachery" ×7 (GitHub URLs) |
+
+**Nothing found that is not an Ian Menachery identity.** The sole author address is a GitHub
+noreply alias, which is the owner's and does not expose a personal mailbox. No change
+proposed or made.
