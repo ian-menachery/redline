@@ -24,7 +24,7 @@ py -m venv <venv>
 <venv>\Scripts\python -m pytest -q                              # 254 passed in 17.95s
 <venv>\Scripts\python -m pytest -q --cov=redline --cov-report=term   # TOTAL 73%
 <venv>\Scripts\python -m ruff check .                           # All checks passed!
-git ls-files '*.py' | xargs wc -l | tail -1                     # 15126 total (83 files, pre-commit)
+git ls-files '*.py' | xargs wc -l | tail -1                     # 15357 total (85 files, post-commit)
 py scripts/ui_check.py                                          # 2 findings, both §9 design work
 ```
 
@@ -52,7 +52,8 @@ require committing the spike artifacts — an owner decision, logged under Block
 
 - [2026-09-04] redline: **claim integrity** — branch `pass/redline-claim-integrity`.
   §5.1 mandatory fixes (EDGAR contact) plus 10 further defects. Verified: 254 passed,
-  73% coverage, ruff clean, 13/13 non-Streamlit URLs 200. Commit shas below.
+  73% coverage, ruff clean, 13/13 non-Streamlit URLs 200.
+  Commits (oldest first): `082be9f`, `a9a3f56`, `264738f`. `master` untouched at `6345ae9`.
   - §5.1: non-owner contact purged from **13 tracked files** (`ARCHITECTURE.md`,
     `NOTES.md`, `config/settings.toml`, 10 × `spike/*.py`); `config/settings.toml`
     now ships `Redline (ianmenachery@gmail.com)`; loader resolves `REDLINE_EDGAR_UA`
