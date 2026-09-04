@@ -370,3 +370,28 @@ the package: not packaged (`packages.find where = ["src"]`), not linted
 (`extend-exclude = ["spikes"]`), not imported by `src/`, `tests/` or `scripts/`, and not
 covered. Verified: the only `spike` mentions left in `src/` were two stale path comments in
 `diff/filter.py` and `valuation/guidance.py`, both repointed.
+
+### Verified: history was NOT rewritten (2026-09-04)
+
+Session 3 opened with "history was rewritten and force-pushed, so all prior SHAs in
+STATE.md are stale." **That did not happen**, so no SHA in this file was re-resolved and
+nothing was annotated as stale. Checked four ways:
+
+| Check | Result |
+|---|---|
+| Every SHA recorded in this file | All 19 resolve via `git cat-file -e` |
+| `master` vs `origin/master` | Both `6345ae9`; `rev-list --left-right --count` → `0 0` |
+| `master` reflog | Newest entry is the original 2026-08-01 commit — no rewrite, no force |
+| All four annotated tags | `eval-pre-registration-v1` → `652fa8e`, `guidance-eval-registration-v1` → `a125d51`, `v0.2.0` → `17b406a`, `v0.3.0` → `3e5775f`, all unmoved |
+
+Annotating the entries as stale would have written a false record into the only file a
+fresh session reads, so it was not done. The SHAs above remain correct and resolvable.
+
+Related: `git log --all -S "hatcher.ry"` still returns **9** commits and
+`-S "northeastern.edu"` returns **10**. That is the intended state, per the owner decision
+recorded earlier in this file — history was deliberately left alone. A zero result there
+would mean the rewrite that was explicitly declined had happened after all.
+
+The working tree is a separate matter and *is* clean: zero hits outside the three
+excluded log/spec files (`AGENT_BRIEF.md`, `STATE.md`, `scripts/ui_check.py`), which name
+the tokens by design.
