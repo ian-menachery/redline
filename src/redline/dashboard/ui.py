@@ -90,6 +90,8 @@ def page_css() -> str:
     color: {GRAPHITE}; padding: 1px 8px; font-size: 13px; margin: 3px 4px 3px 0;
   }}
   .meta-row {{ color: {GRAPHITE}; font-size: 13px; margin: 4px 0 6px; }}
+  /* Inline secondary text. Exists so no app has to name a color inline. */
+  .dim {{ color: {GRAPHITE}; }}
   .meta-row strong {{ color: {INK}; font-weight: 600; }}
   hr {{ border-color: {RULE} !important; }}
 </style>
@@ -223,7 +225,7 @@ def materiality_hist(materialities: list[float]) -> alt.Chart:
         y=alt.Y("count():Q", title="Findings"),
         tooltip=[alt.Tooltip("count():Q", title="Findings")],
     )
-    return _themed(chart.properties(title="Finding materiality distribution"), height=200)
+    return _themed(chart, height=200)
 
 
 def form4_timeline(trades: list[dict]) -> alt.Chart:
@@ -249,7 +251,7 @@ def form4_timeline(trades: list[dict]) -> alt.Chart:
                                         range=[LEDGER, REDLINE, GRAPHITE])),
         tooltip=["date:T", "side:N", alt.Tooltip("shares:Q", format=",.0f"), "insider:N"],
     )
-    return _themed(chart.properties(title="Insider transactions in window"), height=200)
+    return _themed(chart, height=200)
 
 
 def pipeline_funnel(stage_counts: list[tuple[str, int]]) -> alt.Chart:
@@ -260,7 +262,7 @@ def pipeline_funnel(stage_counts: list[tuple[str, int]]) -> alt.Chart:
         y=alt.Y("stage:N", title=None, sort=alt.SortField("o")),
         tooltip=["stage:N", alt.Tooltip("count:Q", title="Filings")],
     )
-    return _themed(chart.properties(title="Pipeline"), height=160)
+    return _themed(chart, height=160)
 
 
 def watchlist_by_sector(rows: list[dict]) -> alt.Chart:

@@ -72,49 +72,96 @@ def _inject_css() -> None:
 # Render: hero
 # ---------------------------------------------------------------------------
 
-def _render_hero(conn: sqlite3.Connection) -> None:
-    st.title("Redline")
-    st.markdown(
-        "_Scheduled SEC filing monitor. Watches 8 public companies for "
-        "substantive disclosure changes and unusual insider-trading patterns._"
+def _pipeline_counts(conn: sqlite3.Connection) -> dict[str, int]:
+    """Cumulative reached-stage counts, so the funnel stays monotonic.
+
+    A filing at ``flagged`` has necessarily passed ``parsed`` and ``analyzed``,
+    so each stage counts everything at or beyond it.
+    """
+    def one(sql: str) -> int:
+        return int(conn.execute(sql).fetchone()["n"])
+
+    return {
+        "fetched": one("SELECT COUNT(*) AS n FROM filings_seen"),
+        "parsed": one("SELECT COUNT(*) AS n FROM filings_seen "
+                      "WHERE status IN ('parsed', 'analyzed', 'flagged')"),
+        "analyzed": one("SELECT COUNT(*) AS n FROM filings_seen "
+                        "WHERE status IN ('analyzed', 'flagged')"),
+        "flagged": one("SELECT COUNT(DISTINCT accession) AS n FROM flagged_events"),
+    }
+
+
+def _render_flag_margin(events: list[dict]) -> None:
+    """The margin rail: what was flagged and why, counted by reason.
+
+    Derived from the already-fetched events, so it costs no extra query. This is
+    the annotation column of the document metaphor: it summarises the reading
+    column rather than repeating it.
+    """
+    st.markdown("##### Flags")
+    reasons: dict[str, int] = {}
+    for e in events:
+        reasons[e["flag_reason"]] = reasons.get(e["flag_reason"], 0) + 1
+    for reason, n in sorted(reasons.items(), key=lambda kv: -kv[1]):
+        st.markdown(f"**{n}** {_humanize_flag_reason(reason).lower()}")
+
+    bands: dict[str, int] = {}
+    for e in events:
+        band = _severity(e["materiality_max"])[0]
+        bands[band] = bands.get(band, 0) + 1
+    if bands:
+        st.markdown('<div class="meta-row">By severity</div>', unsafe_allow_html=True)
+        for band, n in sorted(bands.items(), key=lambda kv: -kv[1]):
+            st.markdown(
+                f'<div class="meta-row"><strong>{n}</strong> {band.lower()}</div>',
+                unsafe_allow_html=True,
+            )
+
+
+def _render_pipeline(conn: sqlite3.Connection) -> None:
+    """Throughput and finding-severity distribution, each headed as text."""
+    counts = _pipeline_counts(conn)
+    st.markdown("##### Filings by pipeline stage")
+    st.altair_chart(
+        ui.pipeline_funnel([
+            ("Fetched", counts["fetched"]), ("Parsed", counts["parsed"]),
+            ("Analyzed", counts["analyzed"]), ("Flagged", counts["flagged"]),
+        ]),
+        use_container_width=True,
     )
-
-    total = conn.execute("SELECT COUNT(*) AS n FROM filings_seen").fetchone()["n"]
-    parsed_plus = conn.execute(
-        "SELECT COUNT(*) AS n FROM filings_seen WHERE status IN ('parsed', 'analyzed', 'flagged')"
-    ).fetchone()["n"]
-    analyzed = conn.execute(
-        "SELECT COUNT(*) AS n FROM filings_seen WHERE status IN ('analyzed', 'flagged')"
-    ).fetchone()["n"]
-    flagged_distinct = conn.execute(
-        "SELECT COUNT(DISTINCT accession) AS n FROM flagged_events"
-    ).fetchone()["n"]
-
-    cols = st.columns(3)
-    cols[0].metric("Companies monitored", "8",
-                   help="Fixed 8-ticker watchlist across four sectors.")
-    cols[1].metric("Filings analyzed", analyzed,
-                   help="Filings that completed the parse → diff → analyze pipeline.")
-    cols[2].metric("Findings", flagged_distinct,
-                   help="Distinct filings flagged for a material change or insider anomaly.")
-
     materialities = [
         r["m"] for r in conn.execute(
             "SELECT materiality_max AS m FROM flagged_events WHERE materiality_max IS NOT NULL")
     ]
-    left, right = st.columns(2)
-    with left:
-        # Cumulative reached-stage counts → a monotonic funnel.
-        st.altair_chart(
-            ui.pipeline_funnel([
-                ("Fetched", total), ("Parsed", parsed_plus),
-                ("Analyzed", analyzed), ("Flagged", flagged_distinct),
-            ]),
-            use_container_width=True,
-        )
-    with right:
-        if materialities:
-            st.altair_chart(ui.materiality_hist(materialities), use_container_width=True)
+    if materialities:
+        st.markdown("##### Finding materiality distribution")
+        st.altair_chart(ui.materiality_hist(materialities), use_container_width=True)
+
+
+def _render_hero(conn: sqlite3.Connection) -> None:
+    latest = conn.execute("SELECT MAX(filed_at) AS d FROM filings_seen").fetchone()["d"]
+    asof = (latest or "")[:10]
+    st.markdown(
+        f'# Redline <span class="dim" style="font-size:15px;font-weight:400">'
+        f"{'as of ' + asof if asof else ''}</span>",
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        "This tracks eight public companies and compares each new SEC filing "
+        "against that company's previous one, discarding the copy-paste and "
+        "surfacing what actually changed. "
+        "Findings below are ordered by severity. Each one links back to the "
+        "filing it came from."
+    )
+
+    counts = _pipeline_counts(conn)
+    analyzed, flagged_distinct = counts["analyzed"], counts["flagged"]
+
+    st.markdown(
+        f"**8** companies monitored · **{analyzed}** filings through the full "
+        f"parse, diff and analyze pipeline · **{flagged_distinct}** flagged for a "
+        "material disclosure change or an insider-trading anomaly."
+    )
 
     with st.expander("About this project"):
         st.markdown(
@@ -264,149 +311,149 @@ def _render_finding_card(conn: sqlite3.Connection, event: dict) -> None:
             seen.add(t)
             unique_topics.append(t)
 
-    with st.container(border=True):
-        # Header
+    st.divider()
+    # Header
+    st.markdown(
+        f'<span class="severity-pill severity-{severity_class}">{severity_label}</span>'
+        f'<strong>{event["company_name"]}</strong>'
+        f' &nbsp;·&nbsp; <span class="dim">{event["ticker"]}'
+        f' &nbsp;·&nbsp; {_humanize_filing_type(event["filing_type"])}</span>',
+        unsafe_allow_html=True,
+    )
+    date_line = f"Filed {abs_date}" + (f" · {rel_date}" if rel_date else "")
+    period_line = (
+        f" &nbsp;·&nbsp; Period {event['period_end']}" if event.get("period_end") else ""
+    )
+    st.markdown(
+        f'<div class="meta-row">{date_line}{period_line} '
+        f'&nbsp;·&nbsp; {_humanize_flag_reason(event["flag_reason"])}</div>',
+        unsafe_allow_html=True,
+    )
+
+    # Headline
+    st.markdown(f"#### {md_escape(headline)}")
+
+    # Topic chips
+    if unique_topics:
+        chips_html = "".join(
+            f'<span class="topic-chip">{t}</span>'
+            for t in unique_topics[:10]
+        )
+        st.markdown(chips_html, unsafe_allow_html=True)
+
+    # Details
+    with st.expander("Show details"):
+        # Filing meta
+        mcol = st.columns(3)
+        mcol[0].markdown(f"**Company**\n\n{event['company_name']} ({event['ticker']})")
+        mcol[1].markdown(f"**Filed**\n\n{abs_date}" + (f" · {rel_date}" if rel_date else ""))
+        mcol[2].markdown(f"**Period**\n\n{event.get('period_end') or '—'}")
         st.markdown(
-            f'<span class="severity-pill severity-{severity_class}">{severity_label}</span>'
-            f'<strong>{event["company_name"]}</strong>'
-            f' &nbsp;·&nbsp; <span style="color:#5d6d7e">{event["ticker"]}'
-            f' &nbsp;·&nbsp; {_humanize_filing_type(event["filing_type"])}</span>',
-            unsafe_allow_html=True,
-        )
-        date_line = f"Filed {abs_date}" + (f" · {rel_date}" if rel_date else "")
-        period_line = (
-            f" &nbsp;·&nbsp; Period {event['period_end']}" if event.get("period_end") else ""
-        )
-        st.markdown(
-            f'<div class="meta-row">{date_line}{period_line} '
-            f'&nbsp;·&nbsp; {_humanize_flag_reason(event["flag_reason"])}</div>',
-            unsafe_allow_html=True,
+            f"[Open this filing on EDGAR]({_edgar_url(accession, event['cik'])})"
         )
 
-        # Headline
-        st.markdown(f"#### {md_escape(headline)}")
-
-        # Topic chips
-        if unique_topics:
-            chips_html = "".join(
-                f'<span class="topic-chip">{t}</span>'
-                for t in unique_topics[:10]
+        # What changed
+        if summaries:
+            st.markdown("#### What changed")
+            ranked = sorted(
+                summaries, key=lambda s: s.get("materiality", 0), reverse=True
             )
-            st.markdown(chips_html, unsafe_allow_html=True)
-
-        # Details
-        with st.expander("Show details"):
-            # Filing meta
-            mcol = st.columns(3)
-            mcol[0].markdown(f"**Company**\n\n{event['company_name']} ({event['ticker']})")
-            mcol[1].markdown(f"**Filed**\n\n{abs_date}" + (f" · {rel_date}" if rel_date else ""))
-            mcol[2].markdown(f"**Period**\n\n{event.get('period_end') or '—'}")
-            st.markdown(
-                f"[Open this filing on EDGAR]({_edgar_url(accession, event['cik'])})"
-            )
-
-            # What changed
-            if summaries:
-                st.markdown("#### What changed")
-                ranked = sorted(
-                    summaries, key=lambda s: s.get("materiality", 0), reverse=True
+            for s in ranked:
+                sec_label = _humanize_section(s.get("section"))
+                change_label = _CHANGE_TYPE_LABELS.get(
+                    s.get("change_type") or "", s.get("change_type") or "—"
                 )
-                for s in ranked:
-                    sec_label = _humanize_section(s.get("section"))
-                    change_label = _CHANGE_TYPE_LABELS.get(
-                        s.get("change_type") or "", s.get("change_type") or "—"
-                    )
-                    sev_lbl, sev_cls = _severity(s.get("materiality"))
+                sev_lbl, sev_cls = _severity(s.get("materiality"))
+                st.markdown(
+                    f'<span class="severity-pill severity-{sev_cls}">{sev_lbl}</span>'
+                    f"**{sec_label}** &nbsp;·&nbsp; "
+                    f'<span class="dim">{change_label}</span>',
+                    unsafe_allow_html=True,
+                )
+                st.markdown(md_escape(s.get("summary", "")))
+                sub_topics = s.get("affected_topics") or []
+                if sub_topics:
                     st.markdown(
-                        f'<span class="severity-pill severity-{sev_cls}">{sev_lbl}</span>'
-                        f"**{sec_label}** &nbsp;·&nbsp; "
-                        f'<span style="color:#5d6d7e">{change_label}</span>',
+                        "".join(
+                            f'<span class="topic-chip">{_humanize_topic(t)}</span>'
+                            for t in sub_topics
+                        ),
                         unsafe_allow_html=True,
                     )
-                    st.markdown(md_escape(s.get("summary", "")))
-                    sub_topics = s.get("affected_topics") or []
-                    if sub_topics:
-                        st.markdown(
-                            "".join(
-                                f'<span class="topic-chip">{_humanize_topic(t)}</span>'
-                                for t in sub_topics
-                            ),
-                            unsafe_allow_html=True,
-                        )
-                    st.markdown("---")
+                st.markdown("---")
 
-            # Correlator
-            if payload:
-                v = payload.get("verdict") or {}
-                st.markdown("#### Insider-trading signal")
-                ic = st.columns(3)
-                ic[0].metric("Anomalous", "Yes" if v.get("anomalous") else "No",
-                             help="Whether the Form 4 pattern near this filing was flagged "
-                                  "as anomalous after excluding 10b5-1 plan trades.")
-                ic[1].metric(
-                    "Confidence",
-                    f"{v.get('confidence', 0):.0%}" if v.get("confidence") is not None else "—",
-                    help="Model confidence in the anomaly assessment.",
+        # Correlator
+        if payload:
+            v = payload.get("verdict") or {}
+            st.markdown("#### Insider-trading signal")
+            ic = st.columns(3)
+            ic[0].metric("Anomalous", "Yes" if v.get("anomalous") else "No",
+                         help="Whether the Form 4 pattern near this filing was flagged "
+                              "as anomalous after excluding 10b5-1 plan trades.")
+            ic[1].metric(
+                "Confidence",
+                f"{v.get('confidence', 0):.0%}" if v.get("confidence") is not None else "—",
+                help="Model confidence in the anomaly assessment.",
+            )
+            cluster_size = (payload.get("cluster") or {}).get("max_cluster_size", 0)
+            ic[2].metric("Largest trade cluster", cluster_size,
+                         help="Most insider transactions clustered within the window.")
+            drivers = v.get("drivers") or []
+            if drivers:
+                st.markdown("**Specific signals identified:**")
+                for d in drivers:
+                    st.markdown(f"- {md_escape(d)}")
+
+        # Underlying detail (nested)
+        with st.expander("Underlying analysis"):
+            stage2 = _diff_results(conn, accession=accession, stage=2)
+            if stage2:
+                st.markdown(
+                    "**Section-by-section changes reviewed, and why each was kept "
+                    f"or set aside** ({len(stage2)} total)"
                 )
-                cluster_size = (payload.get("cluster") or {}).get("max_cluster_size", 0)
-                ic[2].metric("Largest trade cluster", cluster_size,
-                             help="Most insider transactions clustered within the window.")
-                drivers = v.get("drivers") or []
-                if drivers:
-                    st.markdown("**Specific signals identified:**")
-                    for d in drivers:
-                        st.markdown(f"- {md_escape(d)}")
-
-            # Underlying detail (nested)
-            with st.expander("Underlying analysis"):
-                stage2 = _diff_results(conn, accession=accession, stage=2)
-                if stage2:
-                    st.markdown(
-                        "**Section-by-section changes reviewed, and why each was kept "
-                        f"or set aside** ({len(stage2)} total)"
+                for row in stage2:
+                    decision = (
+                        json.loads(row["gate_decision"]) if row["gate_decision"] else {}
                     )
-                    for row in stage2:
-                        decision = (
-                            json.loads(row["gate_decision"]) if row["gate_decision"] else {}
-                        )
-                        verdict = (
-                            "Substantive" if decision.get("substantive") else "Cosmetic"
-                        )
-                        st.markdown(
-                            f"**{_humanize_section(row['section'])}** · {verdict} "
-                            f"— _{md_escape(decision.get('reason', ''))}_"
-                        )
-                        cols = st.columns(2)
-                        cols[0].markdown("_Previous filing_")
-                        cols[0].text(row["chunk_old"] or "(empty)")
-                        cols[1].markdown("_This filing_")
-                        cols[1].text(row["chunk_new"] or "(empty)")
-                        st.divider()
+                    verdict = (
+                        "Substantive" if decision.get("substantive") else "Cosmetic"
+                    )
+                    st.markdown(
+                        f"**{_humanize_section(row['section'])}** · {verdict} "
+                        f"— _{md_escape(decision.get('reason', ''))}_"
+                    )
+                    cols = st.columns(2)
+                    cols[0].markdown("_Previous filing_")
+                    cols[0].text(row["chunk_old"] or "(empty)")
+                    cols[1].markdown("_This filing_")
+                    cols[1].text(row["chunk_new"] or "(empty)")
+                    st.divider()
 
-                txs = _form4_transactions_in_window(
-                    conn, cik=event["cik"],
-                    center_date=event["filed_at"], window_days=_FORM4_WINDOW_DAYS,
+            txs = _form4_transactions_in_window(
+                conn, cik=event["cik"],
+                center_date=event["filed_at"], window_days=_FORM4_WINDOW_DAYS,
+            )
+            if txs:
+                st.markdown(
+                    f"**Insider (Form 4) transactions within ±{_FORM4_WINDOW_DAYS} days** "
+                    f"({len(txs)} total)"
                 )
-                if txs:
-                    st.markdown(
-                        f"**Insider (Form 4) transactions within ±{_FORM4_WINDOW_DAYS} days** "
-                        f"({len(txs)} total)"
-                    )
-                    st.altair_chart(ui.form4_timeline(txs), use_container_width=True)
-                    st.dataframe(
-                        [
-                            {
-                                "Date": t.get("trade_date"),
-                                "Insider": t.get("insider_name") or "—",
-                                "Side": {"P": "Buy", "S": "Sell"}.get(
-                                    str(t.get("code") or ""), str(t.get("code") or "—")),
-                                "Shares": f"{float(t.get('shares') or 0):,.0f}",
-                                "10b5-1 plan": "Yes" if t.get("is_10b5_1") else "No",
-                            }
-                            for t in txs
-                        ],
-                        use_container_width=True, hide_index=True,
-                    )
+                st.altair_chart(ui.form4_timeline(txs), use_container_width=True)
+                st.dataframe(
+                    [
+                        {
+                            "Date": t.get("trade_date"),
+                            "Insider": t.get("insider_name") or "—",
+                            "Side": {"P": "Buy", "S": "Sell"}.get(
+                                str(t.get("code") or ""), str(t.get("code") or "—")),
+                            "Shares": f"{float(t.get('shares') or 0):,.0f}",
+                            "10b5-1 plan": "Yes" if t.get("is_10b5_1") else "No",
+                        }
+                        for t in txs
+                    ],
+                    use_container_width=True, hide_index=True,
+                )
 
 
 # ---------------------------------------------------------------------------
@@ -439,13 +486,14 @@ def main() -> None:
     events = _flagged_filings(conn, **filters)
 
     if not events:
-        with st.container(border=True):
-            st.markdown(
-                "**No findings match the current filters.**\n\n"
-                "Try widening the search: lower the minimum severity, switch to "
-                "**All companies**, or set the filing type back to **All filings**. "
-                "The default view (no filters applied) shows every flagged event."
-            )
+        st.markdown(
+            "**No findings match the current filters.** "
+            "Try widening the search: lower the minimum severity, switch to "
+            "**All companies**, or set the filing type back to **All filings**. "
+            "The default view, with no filters applied, shows every flagged event."
+        )
+        st.divider()
+        _render_pipeline(conn)
         return
 
     # Sort by severity then most-recent flagged_at first.
@@ -455,9 +503,19 @@ def main() -> None:
         events, key=lambda e: _SEVERITY_RANK[_severity(e["materiality_max"])[1]]
     )
 
-    st.subheader(f"Findings ({len(events_sorted)})")
-    for event in events_sorted:
-        _render_finding_card(conn, event)
+    # The annotated-document split: a primary reading column for the findings
+    # themselves, and a narrower margin rail for flags. Columns are safe here
+    # because the sidebar is already rendered (see the note above).
+    reading, margin = st.columns([3, 1])
+    with reading:
+        st.subheader(f"Findings ({len(events_sorted)})")
+        for event in events_sorted:
+            _render_finding_card(conn, event)
+    with margin:
+        _render_flag_margin(events_sorted)
+
+    st.divider()
+    _render_pipeline(conn)
 
 
 if __name__ == "__main__":

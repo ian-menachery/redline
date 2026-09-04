@@ -435,6 +435,7 @@ def page_disclosure() -> None:
         return
     mats = [f["materiality_max"] for f in findings if f["materiality_max"] is not None]
     if mats:
+        st.markdown("##### Finding materiality distribution")
         st.altair_chart(ui.materiality_hist(mats), use_container_width=True)
     for f in findings:
         summaries = data._diff_summaries_for_event(conn, f["event_id"])
