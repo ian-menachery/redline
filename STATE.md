@@ -503,3 +503,52 @@ Classified by the local part, not the domain, as instructed.
 **Nothing found that is not an Ian Menachery identity.** The sole author address is a GitHub
 noreply alias, which is the owner's and does not expose a personal mailbox. No change
 proposed or made.
+
+### Annotation: line count moved again, and the README test count was stale (2026-09-04)
+
+The breakdown recorded earlier is superseded. `src/redline` went **8,287 → 8,335** when
+`_count_axis`, `_tallest_sector` and the two axis regression tests landed
+(`27dffd0`). Earlier entries are annotated, not edited.
+
+At `pass/redline-readme-counts`:
+
+| Bucket | Files | Lines |
+|---|---|---|
+| `src/redline` — package source | 40 | **8,335** |
+| `tests` | 26 | 4,652 |
+| `scripts` | 8 | 1,019 |
+| `spikes` | 14 | 2,024 |
+
+Separately, and more seriously: **the README claimed 254 tests while the suite was 256.**
+The integer-ticks commit added two tests and the README was not updated with them, so the
+repo shipped a stale count for three commits — exactly the defect the claim-integrity
+iteration existed to remove, reintroduced by a later commit in the same pass. Corrected in
+five places (badge, Status line, At-a-glance table, pytest bullet, install-block comment).
+The lesson worth carrying: a test-count claim needs re-checking after *any* commit that
+touches `tests/`, not once per pass.
+
+### Pre-rewrite address baseline (2026-09-04)
+
+Measured across `--all` immediately before the history rewrite, so the post-rewrite state
+can be compared rather than asserted:
+
+| Measure | Count |
+|---|---|
+| commits (`rev-list --count --all`) | 83 |
+| local branches | 14 |
+| tags | 4 |
+| `-S` on the non-owner address | 9 |
+| `-S` on the owner's university address | 4 |
+| `-S` on the shared university domain | 12 |
+| commit **trees** containing the non-owner local part | **82 of 83** |
+
+That last row is the one that matters and is easy to misread. `-S` counts commits that
+*changed* the string; the string itself sat in tracked files from the first commit until the
+purge, so 82 trees carry it. The rewrite must clear all 82, which is why the verification
+uses `git grep` across `rev-list --all` rather than `-S` alone. Addresses are named
+by role here, not spelled out: this file is tracked and public, and `check_contacts()`
+correctly flags any literal non-owner address in it.
+
+Author/committer/tagger metadata was checked first: three identities, all the owner's, and
+**no non-owner address in any metadata field** — so `--replace-text` alone suffices and
+`--mailmap` is not required.
