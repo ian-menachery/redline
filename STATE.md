@@ -10,7 +10,7 @@ Measured 2026-09-04 by running the §5 gate, not by reading code.
 
 | Repo | Clarity | Clean-clone | Live proof | Claim integrity | Finding | Total |
 |---|---|---|---|---|---|---|
-| redline | 2 | 2 | **1** | 2 | 2 | **9**/10 |
+| redline | 2 | 2 | 2 | 2 | 2 | **10**/10 |
 | pmra | 2 | 1 | 2 | 2 | 2 | **9**/10 *(survey-derived, gate not yet run — runs at Phase 2 activation)* |
 | dealflow | 1 | 0 | 0 | 0 | 0 | **1**/10 *(survey-derived; Phase 3 scores README clarity + finding only)* |
 
@@ -227,3 +227,59 @@ for one dimension at a time. Nothing is pushed; `master` is untouched at `6345ae
   only by the `severity-major` CSS rule. That is correct under the amended rule — none of
   these charts plots a flagged point — but it means the reserved-for-flags hue is
   currently unexercised in chart code.
+
+### Session 2 (2026-09-04)
+
+- [2026-09-04] redline: **`use_container_width` migrated**, branch
+  `pass/redline-width-param`. 11 sites, all `=True` → `width="stretch"`
+  (app.py 4: altair_chart ×3, dataframe ×1; valuation_app.py 7: altair_chart ×6,
+  dataframe ×1). Converted by resolving each site's enclosing element, not by sed:
+  Streamlit 1.63.0 gates `"content"` behind `validate_width(..., allow_content=True)`,
+  which `st.altair_chart` and `st.dataframe` pass but `st.container`
+  (`WidthWithoutContent`) does not. No site existed where neither replacement was
+  valid. Verified by running both apps as real servers — zero deprecation lines in
+  either stdout log, where the previous run emitted them per chart.
+- [2026-09-04] redline: **Okabe-Ito restored**, branch `pass/redline-okabe-ito`.
+  See Resolved above. `PALETTE` + `check_palette()` added to `scripts/ui_check.py` and
+  proven non-vacuous (injecting `#DDE1E1` for `#DDE1E0` is caught).
+- [2026-09-04] redline: **live proof 1 → 2**, branch `pass/redline-screenshots`.
+  `docs/dashboard.png` and `docs/valuation_dashboard.png` captured from the redesigned
+  apps and committed; the stale pre-redesign `Screenshot.png` is deleted along with
+  every reference, and the open README screenshot TODO is closed. The disclosure image
+  sits above the description, the valuation image below the live-demo links.
+  Capture details: `?embed=true` **was** used — it strips the toolbar and footer without
+  altering the 1080px content measure or the `[3, 1]` column split, both verified in the
+  DOM (`.block-container` width 1080; columns 682px / 222px). Content selectors:
+  `span.severity-pill` for app.py (severity annotations only exist once findings render)
+  and `[data-testid="stVegaLiteChart"]` for valuation_app.py. Both passed the
+  blank-detection gate on the first attempt — stddev 28.7 / 45.2 against a floor of 12,
+  and 814 / 3784 distinct colours against a floor of 50.
+
+### Resolved, session 2
+
+- **Headless-Chrome screenshot capture is no longer Do-not-retry.** The owner granted a
+  narrowly-scoped guardrail 2 exception: Playwright + Pillow in an isolated venv at
+  `.tools/shot`, gitignored, absent from `requirements.txt` and `pyproject.toml`, and
+  imported by nothing the package or tests touch. The original diagnosis held — waiting
+  on a rendered element instead of the load event is what fixed it. `networkidle` would
+  never have worked either, since Streamlit holds a persistent websocket.
+  `scripts/shoot.py` now does the capture and refuses to publish a frame that fails the
+  content gate.
+
+### Blocked, session 2
+
+- [2026-09-04] redline: **`watchlist_by_sector` has a nonsensical axis and conveys
+  nothing.** It is the primary chart in the committed valuation screenshot, and its
+  x-axis runs `0.0 0.1 0.2 … 2.0` — fractional tick labels for a count of companies.
+  All four sectors hold exactly 2 companies, so all four bars are identical full-width
+  bars. Pre-existing (`count():Q` on a continuous scale), not introduced by the design
+  work, and deliberately not folded into the screenshot commit. The axis needs
+  `tickMinStep=1` / integer format at minimum; whether a 4×2 breakdown deserves a chart
+  at all is a design call.
+- [2026-09-04] redline: **a tall Streamlit column silently drops its sibling's
+  content.** Filling the wide reading column before the margin rail made the rail render
+  as a correctly-sized 222px box with empty `innerText` — the Flags heading was in the
+  element tree per `AppTest` but absent from the DOM. Filling the short column first
+  fixes it, and that is what `app.py` now does with the reason recorded inline. This is
+  the same family as the existing sidebar-ordering workaround. Worth watching on a
+  Streamlit upgrade; `AppTest` does **not** catch it, so only a DOM check would.

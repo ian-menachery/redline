@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/ian-menachery/redline/actions/workflows/ci.yml/badge.svg)](https://github.com/ian-menachery/redline/actions/workflows/ci.yml) ![tests](https://img.shields.io/badge/tests-254%20passing-2c7a3f) ![coverage](https://img.shields.io/badge/coverage-%E2%89%A570%25-2c7a3f) ![python](https://img.shields.io/badge/python-3.11%2B-3776ab) ![ruff](https://img.shields.io/badge/lint-ruff-261230) ![mypy](https://img.shields.io/badge/types-mypy-2a6db2) ![llm](https://img.shields.io/badge/llm-OpenAI%20%2B%20Anthropic-1e3a5f) ![dashboard](https://img.shields.io/badge/dashboard-Streamlit-ff4b4b) ![license](https://img.shields.io/badge/license-MIT-lightgrey)
 
+![The disclosure monitor: findings ordered by severity, each with its severity annotation, topic chips and a link back to the source filing](docs/dashboard.png)
+
 Every US public company files its annual report (a **10-K**), quarterly updates
 (**10-Q**), notices of material events (**8-K**), and a **Form 4** each time an executive
 trades their own stock — all into **EDGAR**, the SEC's public filing database. Those
@@ -64,13 +66,7 @@ generated report is [`EVAL.md`](EVAL.md).
 
 **Live demos:** [redline-edgar.streamlit.app](https://redline-edgar.streamlit.app/) (disclosure monitor) and [redline-valuations.streamlit.app](https://redline-valuations.streamlit.app/) (DCF valuation dashboard).
 
-![Disclosure monitor — flagged filings, severity, and QoQ diffs](Screenshot.png)
-
-<!-- Manual step: add a valuation-dashboard screenshot here. Capture the
-     Valuations page of redline-valuations.streamlit.app (DCF range bar + FCF
-     projection), save it as docs/valuation_dashboard.png, then add:
-     ![Valuation dashboard — DCF range and FCF projection](docs/valuation_dashboard.png)
-     Left as a comment (not a live image link) so the README has no broken image. -->
+![The DCF valuation dashboard: watchlist treatment, modeled ranges and the filing-to-model mechanism](docs/valuation_dashboard.png)
 
 
 ---

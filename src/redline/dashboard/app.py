@@ -103,7 +103,10 @@ def _render_flag_margin(events: list[dict]) -> None:
     for e in events:
         reasons[e["flag_reason"]] = reasons.get(e["flag_reason"], 0) + 1
     for reason, n in sorted(reasons.items(), key=lambda kv: -kv[1]):
-        st.markdown(f"**{n}** {_humanize_flag_reason(reason).lower()}")
+        label = _humanize_flag_reason(reason).lower()
+        # These labels are all regular nouns ("disclosure change", "unusual
+        # insider trading"), so an "s" is enough; nothing here needs a table.
+        st.markdown(f"**{n}** {label if n == 1 else label + 's'}")
 
     bands: dict[str, int] = {}
     for e in events:
@@ -504,15 +507,22 @@ def main() -> None:
     )
 
     # The annotated-document split: a primary reading column for the findings
-    # themselves, and a narrower margin rail for flags. Columns are safe here
-    # because the sidebar is already rendered (see the note above).
+    # themselves, and a narrower margin rail for flags.
+    #
+    # The margin is filled FIRST, for the same reason the sidebar is rendered
+    # before the hero (see the note above). The reading column emits ~160 nested
+    # expanders; filling it first made the sibling column's content silently
+    # drop out of the DOM entirely — the column box rendered at its correct
+    # 222px width with empty innerText. Filling the short column first avoids
+    # the collision. Visual order is unaffected: columns lay out by position,
+    # not by fill order.
     reading, margin = st.columns([3, 1])
+    with margin:
+        _render_flag_margin(events_sorted)
     with reading:
         st.subheader(f"Findings ({len(events_sorted)})")
         for event in events_sorted:
             _render_finding_card(conn, event)
-    with margin:
-        _render_flag_margin(events_sorted)
 
     st.divider()
     _render_pipeline(conn)
