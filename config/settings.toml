@@ -45,7 +45,7 @@ zscore_saturation    = 2.0   # volume score hits 1.0 at this many stdevs
 [poller]
 # 15-minute cadence (ARCHITECTURE.md §2). UA format per NOTES.md §4.
 cadence_seconds   = 900
-edgar_user_agent  = "Redline (hatcher.ry@northeastern.edu)"
+edgar_user_agent  = "Redline (ianmenachery@gmail.com)"
 max_retries       = 3    # pipeline retry cap before failed_permanent (ARCHITECTURE.md §7)
 retry_after_hours = 1    # min wait before retrying a stale failure
 

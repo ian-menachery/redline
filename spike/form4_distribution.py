@@ -23,7 +23,7 @@ from pathlib import Path
 
 from edgar import Company, set_identity
 
-set_identity("Redline hatcher.ry@northeastern.edu")
+set_identity("Redline (ianmenachery@gmail.com)")
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 # Window: most recent 3 months from today's date.

@@ -130,4 +130,19 @@ class RedlineConfig(BaseModel):
         # to the gitignored data/redline.db.
         if env_db := os.environ.get("REDLINE_DB_PATH"):
             data.setdefault("storage", {})["db_path"] = env_db
+        # REDLINE_EDGAR_UA overrides poller.edgar_user_agent; the settings value
+        # is the fallback. SEC EDGAR fair access requires a genuine contact, and
+        # a placeholder is the same violation as sending none, so validate here
+        # and refuse outright rather than let the omission surface as a 403
+        # partway through a run.
+        if env_ua := os.environ.get("REDLINE_EDGAR_UA"):
+            data.setdefault("poller", {})["edgar_user_agent"] = env_ua
+        resolved_ua = data.get("poller", {}).get("edgar_user_agent")
+        if not isinstance(resolved_ua, str) or "@" not in resolved_ua:
+            raise RuntimeError(
+                "EDGAR requires a real contact address, and redline refuses to send "
+                "a placeholder. Set REDLINE_EDGAR_UA, or poller.edgar_user_agent in "
+                'config/settings.toml, to "AppName (email@domain.com)" — got '
+                f"{resolved_ua!r}."
+            )
         return cls(**data)

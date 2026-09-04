@@ -24,7 +24,7 @@ from pathlib import Path
 import yaml
 from edgar import Company, set_identity
 
-set_identity("Redline menachery.i@northeastern.edu")
+set_identity("Redline (ianmenachery@gmail.com)")
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 WATCHLIST = Path(__file__).resolve().parents[1] / "config" / "watchlist.yaml"

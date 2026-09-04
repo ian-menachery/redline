@@ -20,7 +20,7 @@ from pathlib import Path
 from edgar import Company, set_identity
 from edgar import find as find_filing
 
-set_identity("Redline hatcher.ry@northeastern.edu")
+set_identity("Redline (ianmenachery@gmail.com)")
 
 FINDINGS: dict = {"10q": {}, "form4": {}, "8k": {}}
 

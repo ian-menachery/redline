@@ -15,7 +15,7 @@ import sys
 from edgar import find as find_filing
 from edgar import set_identity
 
-set_identity("Redline hatcher.ry@northeastern.edu")
+set_identity("Redline (ianmenachery@gmail.com)")
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 

@@ -1,0 +1,150 @@
+"""Standing design + provenance check for the Redline dashboards.
+
+Not a one-off migration script: this must keep passing after the design pass
+ends, which is the point. It guards two different things.
+
+**Provenance.** The contact-address patterns are permanent. SEC EDGAR fair
+access requires a genuine contact, so a third-party or non-owner address must
+not reappear anywhere in the tree — see ``AGENT_BRIEF.md`` section 5.1.
+
+**Design tokens.** ``AGENT_BRIEF.md`` section 9 specifies the shared palette,
+typefaces and table treatment. The agent implementing them cannot see the
+rendered page, so the mechanically checkable subset is asserted here.
+
+Run: ``python scripts/ui_check.py``. Exit 0 clean, 1 with findings on stderr.
+"""
+from __future__ import annotations
+
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+# Regex -> why it is banned. Reported verbatim, so keep the reasons terse.
+FORBIDDEN: dict[str, str] = {
+    r"#FF4B4B": "default Streamlit accent",
+    r"Source Sans": "default Streamlit typeface",
+    r"st\.success": "colored callout box",
+    r"st\.info": "colored callout box",
+    r"built with": "vanity footer",
+    r"hatcher": "third-party contact address",
+    r"northeastern\.edu": "non-owner contact address",
+}
+
+# These necessarily name the banned tokens: the brief specifies them and this
+# script encodes them. Excluding the pair is not a loophole — neither file is
+# shipped UI, and any other file naming a token is a real finding.
+EXCLUDED: frozenset[str] = frozenset({"AGENT_BRIEF.md", "scripts/ui_check.py"})
+
+DASHBOARD = Path("src/redline/dashboard")
+ENTRYPOINTS: tuple[str, ...] = ("app.py", "valuation_app.py")
+SHARED_UI = "ui.py"
+
+TEXT_SUFFIXES = frozenset({".py", ".md", ".toml", ".yaml", ".yml", ".txt", ".cfg"})
+
+# Owner decision, deliberately unset: the brief's guardrail 8 forbids the agent
+# inventing a taste threshold. app.py currently has four expander sites and
+# valuation_app.py one. Set an int here to activate the check.
+MAX_EXPANDERS_PER_APP: int | None = None
+
+
+def _tracked_text_files() -> list[str]:
+    """Repo-relative paths of git-tracked text files, minus the exclusions."""
+    out = subprocess.run(
+        ["git", "ls-files"], capture_output=True, text=True, check=True
+    ).stdout.splitlines()
+    return [
+        p for p in out
+        if p not in EXCLUDED and Path(p).suffix.lower() in TEXT_SUFFIXES
+    ]
+
+
+def check_forbidden() -> list[str]:
+    """Every banned token, scanned over the whole tracked tree."""
+    findings: list[str] = []
+    for path in _tracked_text_files():
+        try:
+            text = Path(path).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        for pattern, reason in FORBIDDEN.items():
+            if re.search(pattern, text, re.IGNORECASE):
+                findings.append(f"{path}: {reason} ({pattern})")
+    return findings
+
+
+def check_entrypoints() -> list[str]:
+    """Per-app layout checks. Both apps get the same treatment, so the checks
+    loop and every finding carries its filename."""
+    findings: list[str] = []
+    for name in ENTRYPOINTS:
+        path = DASHBOARD / name
+        if not path.exists():
+            findings.append(f"{name}: entrypoint missing at {path}")
+            continue
+        text = path.read_text(encoding="utf-8")
+
+        # Wide layout is only allowed alongside the shared CSS block, which is
+        # what carries the content max-width. Wide with no constraint is the
+        # full-bleed tell.
+        if 'layout="wide"' in text and "page_css()" not in text:
+            findings.append(
+                f"{name}: layout=\"wide\" without the shared CSS block "
+                "(no content max-width)"
+            )
+
+        # Plotly's default colorway and gridlines are banned; an explicit
+        # template is the only acceptable form.
+        if "plotly" in text and "template=" not in text:
+            findings.append(f"{name}: plotly without an explicit template")
+
+        expanders = len(re.findall(r"\.expander\(", text))
+        if MAX_EXPANDERS_PER_APP is None:
+            print(
+                f"note: {name} has {expanders} expander site(s); "
+                "MAX_EXPANDERS_PER_APP is unset (owner decision)",
+                file=sys.stderr,
+            )
+        elif expanders > MAX_EXPANDERS_PER_APP:
+            findings.append(
+                f"{name}: {expanders} expander sites exceeds "
+                f"MAX_EXPANDERS_PER_APP={MAX_EXPANDERS_PER_APP}"
+            )
+    return findings
+
+
+def check_shared_ui() -> list[str]:
+    """Checks that belong to ``ui.py`` alone.
+
+    Both apps render figures through the shared builders, so a per-entrypoint
+    tabular-nums check would false-fail on files that never declare the rule.
+    """
+    findings: list[str] = []
+    path = DASHBOARD / SHARED_UI
+    if not path.exists():
+        return [f"{SHARED_UI}: shared UI module missing at {path}"]
+    text = path.read_text(encoding="utf-8")
+    if "tabular-nums" not in text:
+        findings.append(
+            f"{SHARED_UI}: no font-variant-numeric: tabular-nums "
+            "(numeric columns will not align)"
+        )
+    if "max-width" not in text:
+        findings.append(f"{SHARED_UI}: no content max-width constraint")
+    return findings
+
+
+def main() -> int:
+    """Run every check; return a process exit code."""
+    findings = check_forbidden() + check_entrypoints() + check_shared_ui()
+    if not findings:
+        print("ui_check: clean")
+        return 0
+    print(f"ui_check: {len(findings)} finding(s)", file=sys.stderr)
+    for f in findings:
+        print(f"  {f}", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

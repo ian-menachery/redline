@@ -17,7 +17,7 @@ from redline.storage.db import open_db
 from redline.storage.schema import init_full_schema
 from redline.valuation import guidance
 
-edgar.set_identity("Redline menachery.i@northeastern.edu")
+edgar.set_identity("Redline (ianmenachery@gmail.com)")
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 NAMES = {"PLTR": "0001321655", "NET": "0001477333", "CVNA": "0001690820"}

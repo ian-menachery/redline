@@ -12,7 +12,7 @@ import os
 
 from edgar import Company, set_identity
 
-set_identity("Redline hatcher.ry@northeastern.edu")
+set_identity("Redline (ianmenachery@gmail.com)")
 
 
 def heading(s: str) -> None:
