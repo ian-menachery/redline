@@ -136,11 +136,21 @@ python -m venv .venv
 
 POSIX equivalent: substitute `.venv/bin/python` for `.venv\Scripts\python`.
 
-Also record:
+Also record the line count **split by role**, and report package source as the headline
+number:
 
 ```bash
-git ls-files '*.py' | xargs wc -l | tail -1
+git ls-files 'src/redline/*.py' | xargs wc -l | tail -1   # package source — report this
+git ls-files 'tests/*.py'       | xargs wc -l | tail -1
+git ls-files 'scripts/*.py'     | xargs wc -l | tail -1
+git ls-files 'spike/*.py'       | xargs wc -l | tail -1   # throwaway diagnostics
+git ls-files '*.py'             | xargs wc -l | tail -1   # everything, for reference only
 ```
+
+A bare `git ls-files '*.py'` total is nearly double the package source, because it folds in
+the test suite and the Phase 0.5 feasibility scripts. Quoting it unqualified overstates the
+system by ~1.9x, and a reader who catches one inflated count discounts every other number
+in the file.
 
 **Why the gate is not `pip install -e .`.** `pyproject.toml` declares no
 `[project.dependencies]`; the runtime pins live in `requirements.txt`, which itself contains

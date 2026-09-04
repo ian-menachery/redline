@@ -329,3 +329,27 @@ Reasons a rewrite was rejected, so this is not reopened:
 
 If this is ever revisited, the replacement target must be `ianmenachery@gmail.com`, and
 the tag and force-push costs must be accepted explicitly.
+
+### Correction: the Python line counts above are unqualified (2026-09-04)
+
+Every gate record in this file quotes `git ls-files '*.py' | xargs wc -l` — 15,126 then
+15,357, 15,471 and 15,738 as the session progressed. That total is **not** a measure of the
+system: it folds the test suite and the Phase 0.5 throwaway diagnostics in with package
+source. The entries are left as recorded; this is the breakdown they should have carried.
+
+At `757c5df`:
+
+| Bucket | Files | Lines | Share |
+|---|---|---|---|
+| `src/redline` — package source | 40 | **8,287** | 52.7% |
+| `tests` | 25 | 4,606 | 29.3% |
+| `scripts` | 7 | 821 | 5.2% |
+| `spike` — throwaway feasibility diagnostics | 14 | 2,024 | 12.9% |
+| **Total** | **86** | **15,738** | |
+
+**The number to quote is 8,287 lines of package source.** The bare total overstates it by
+~1.9x. `AGENT_BRIEF.md` section 5 now records the split commands and says to report source
+only, so this does not recur.
+
+Note: no line count has ever appeared in `README.md` — the figure existed only in this
+file's gate records. Nothing in the README needed correcting.
