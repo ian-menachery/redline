@@ -41,6 +41,9 @@ CATEGORICAL = ["#0072B2", "#E69F00", "#009E73", "#CC79A7", "#56B4E9",
 _FONT = "Public Sans, -apple-system, Segoe UI, sans-serif"
 _MONO = "IBM Plex Mono, ui-monospace, SFMono-Regular, monospace"
 
+# Histogram bin count, shared by the chart and its y-axis tick calculation.
+_HIST_BINS = 10
+
 # Content column cap. The reading column plus its margin rail sit inside this.
 _CONTENT_MAX_PX = 1080
 
@@ -130,6 +133,32 @@ def _themed(chart: Any, *, height: int = 240) -> alt.Chart:
         .configure_title(font=_FONT, fontSize=15, fontWeight=600,
                          anchor="start", color=INK, offset=10)
     )
+
+
+def _tallest_sector(rows: list[dict]) -> int:
+    """Largest per-sector company count, for the sector chart's tick range."""
+    counts: dict[str, int] = {}
+    for r in rows:
+        key = str(r.get("sector", "?"))
+        counts[key] = counts.get(key, 0) + 1
+    return max(counts.values(), default=1)
+
+
+def _count_axis(title: str, max_value: int) -> alt.Axis:
+    """Axis for an integer-valued count, with the ticks stated explicitly.
+
+    A small count domain otherwise renders fractional ticks: 4 sectors holding 2
+    companies each gave ``0.0 0.1 ... 2.0``, which reads as a rate, not a tally.
+    ``tickMinStep`` alone does not fix it — the renderer bundled with Streamlit
+    ignores the hint and ``format="d"`` then rounds the sub-integer positions
+    into *duplicate* labels (``1 1 2 2``), which is worse than the decimals.
+
+    So the tick values are enumerated. ``max_value`` is the largest count the
+    chart plots; a floor of 1 keeps a single tick on an all-zero chart.
+    """
+    top = max(int(max_value), 1)
+    return alt.Axis(title=title, values=list(range(top + 1)), format="d",
+                    tickMinStep=1)
 
 
 # --- valuation charts ------------------------------------------------------
@@ -229,10 +258,16 @@ def sensitivity_tornado(sensitivity: dict, *, base_per_share: float) -> alt.Char
 def materiality_hist(materialities: list[float]) -> alt.Chart:
     """Distribution of finding materiality scores. Single-series magnitude."""
     rows = [{"m": m} for m in materialities if m is not None]
+    # Tallest bar, over the same 10 bins the chart uses, so the y ticks span it.
+    _bins: dict[int, int] = {}
+    for r in rows:
+        idx = min(int(float(r["m"]) * _HIST_BINS), _HIST_BINS - 1)
+        _bins[idx] = _bins.get(idx, 0) + 1
+    tallest = max(_bins.values(), default=1)
     chart = alt.Chart(alt.Data(values=rows or [{"m": 0}])).mark_bar(
         color=LEDGER).encode(
-        x=alt.X("m:Q", bin=alt.Bin(maxbins=10), title="Materiality (0–1)"),
-        y=alt.Y("count():Q", title="Findings"),
+        x=alt.X("m:Q", bin=alt.Bin(maxbins=_HIST_BINS), title="Materiality (0–1)"),
+        y=alt.Y("count():Q", axis=_count_axis("Findings", tallest)),
         tooltip=[alt.Tooltip("count():Q", title="Findings")],
     )
     return _themed(chart, height=200)
@@ -269,7 +304,7 @@ def pipeline_funnel(stage_counts: list[tuple[str, int]]) -> alt.Chart:
     """Filings by pipeline stage (fetched → parsed → analyzed → flagged)."""
     rows = [{"stage": s, "count": c, "o": i} for i, (s, c) in enumerate(stage_counts)]
     chart = alt.Chart(alt.Data(values=rows)).mark_bar(color=LEDGER).encode(
-        x=alt.X("count:Q", title="Filings"),
+        x=alt.X("count:Q", axis=_count_axis("Filings", max((c for _, c in stage_counts), default=1))),
         y=alt.Y("stage:N", title=None, sort=alt.SortField("o")),
         tooltip=["stage:N", alt.Tooltip("count:Q", title="Filings")],
     )
@@ -281,7 +316,7 @@ def watchlist_by_sector(rows: list[dict]) -> alt.Chart:
     data = [{"sector": r.get("sector", "?")} for r in rows]
     chart = alt.Chart(alt.Data(values=data or [{"sector": "?"}])).mark_bar(
         color=LEDGER).encode(
-        x=alt.X("count():Q", title="Companies"),
+        x=alt.X("count():Q", axis=_count_axis("Companies", _tallest_sector(data))),
         y=alt.Y("sector:N", title=None, sort="-x"),
         tooltip=["sector:N", alt.Tooltip("count():Q", title="Companies")],
     )

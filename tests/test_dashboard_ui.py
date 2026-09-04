@@ -92,3 +92,33 @@ def test_chart_unit_labels_present():
 def test_watchlist_by_sector_and_empty():
     _ok(ui.watchlist_by_sector([{"sector": "tech"}, {"sector": "tech"}, {"sector": "financials"}]))
     _ok(ui.watchlist_by_sector([]))
+
+
+def test_count_axes_use_integer_ticks():
+    # Regression: with 4 sectors x 2 companies the sector chart's x-axis rendered
+    # "0.0 0.1 ... 2.0" — fractional ticks for a tally, which reads as a rate.
+    # Every count-valued axis must pin tickMinStep=1 and drop the decimals.
+    for chart in (
+        ui.watchlist_by_sector([{"sector": "tech"}, {"sector": "tech"},
+                                {"sector": "financials"}, {"sector": "financials"}]),
+        ui.pipeline_funnel([("Fetched", 8), ("Parsed", 8), ("Analyzed", 6), ("Flagged", 3)]),
+        ui.materiality_hist([0.9, 0.6, 0.8]),
+    ):
+        spec = ui.chart_to_spec(chart)
+        axes = [v["axis"] for v in spec["encoding"].values()
+                if isinstance(v, dict) and isinstance(v.get("axis"), dict)
+                and "values" in v["axis"]]
+        assert axes, "no count axis carried explicit tick values"
+        for axis in axes:
+            # Enumerated, not hinted: tickMinStep alone is ignored by the
+            # bundled renderer and format="d" then yields duplicate labels.
+            assert axis["values"] == list(range(len(axis["values"])))
+            assert axis["format"] == "d"
+
+
+def test_materiality_score_axis_stays_fractional():
+    # The x axis is a 0-1 materiality score, not a count — it must NOT be
+    # forced to integer ticks, or the whole distribution collapses to two bins.
+    spec = ui.chart_to_spec(ui.materiality_hist([0.55, 0.62, 0.9]))
+    assert "Materiality (0" in str(spec["encoding"]["x"])
+    assert "tickMinStep" not in str(spec["encoding"]["x"])
