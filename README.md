@@ -2,7 +2,35 @@
 
 [![CI](https://github.com/ian-menachery/redline/actions/workflows/ci.yml/badge.svg)](https://github.com/ian-menachery/redline/actions/workflows/ci.yml) ![tests](https://img.shields.io/badge/tests-254%20passing-2c7a3f) ![coverage](https://img.shields.io/badge/coverage-%E2%89%A570%25-2c7a3f) ![python](https://img.shields.io/badge/python-3.11%2B-3776ab) ![ruff](https://img.shields.io/badge/lint-ruff-261230) ![mypy](https://img.shields.io/badge/types-mypy-2a6db2) ![llm](https://img.shields.io/badge/llm-OpenAI%20%2B%20Anthropic-1e3a5f) ![dashboard](https://img.shields.io/badge/dashboard-Streamlit-ff4b4b) ![license](https://img.shields.io/badge/license-MIT-lightgrey)
 
-Scheduled SEC EDGAR monitoring for a fixed 8-ticker watchlist. Detects substantive QoQ/YoY changes in 10-K / 10-Q section disclosures via a three-stage diff filter, joins Form 4 insider transactions to filing events on a ±14-day window, and surfaces flagged events through a Streamlit dashboard. Includes a pre-registered eval harness measuring accuracy against historical filing events.
+Every US public company files its annual report (a **10-K**), quarterly updates
+(**10-Q**), notices of material events (**8-K**), and a **Form 4** each time an executive
+trades their own stock — all into **EDGAR**, the SEC's public filing database. Those
+documents are long, and each one is mostly copy-pasted from the one before it. The
+interesting part is the fraction that *changed*: a risk factor that grew a new sentence, a
+legal proceeding that turned specific, a liquidity discussion that started hedging.
+
+**Redline reads the diffs so a human doesn't have to.** It watches eight companies on a
+15-minute schedule, compares each new filing against that company's previous one, throws
+away the cosmetic edits, and surfaces what actually changed — next to any insider trades
+that landed in the same two-week window.
+
+Two things make this harder than running `diff` on two text files, and handling them is
+most of the engineering here:
+
+- **Risk factors are sticky.** Companies re-file them near-verbatim year over year with
+  minor counsel edits, so a naive diff returns almost pure noise. Redline runs a
+  three-stage filter — deterministic normalization, then a cheap LLM gate, then a quality
+  LLM summary — so the expensive model only ever sees candidates that survived the cheap
+  checks.
+- **Insider trades are mostly pre-scheduled.** Executives at large firms sell weekly under
+  **10b5-1** plans arranged months ahead, which are uncorrelated with whatever was just
+  filed *by design*. Redline excludes plan-driven trades before scoring anything — which is
+  why it reports *fewer* anomalies than a tool that skips that step, and why one of its
+  three graded events is a deliberate miss (see below).
+
+It surfaces information; it does not tell anyone what to buy. No trade signals, no price
+targets, and nothing described as "real-time" — EDGAR's fair-access policy caps how often
+anyone may poll it, so "scheduled monitoring" is the honest description.
 
 **Status:** Phase 1 MVP complete, plus a shipped DCF valuation layer (Subsystem 7). **2/3** on the 3 of 12 pre-registered graded events (tag [`eval-pre-registration-v1`](https://github.com/ian-menachery/redline/releases/tag/eval-pre-registration-v1)); the 8-K guidance-extraction eval was separately expanded to a mechanically-selected, locked 12-accession panel (tag [`guidance-eval-registration-v1`](https://github.com/ian-menachery/redline/releases/tag/guidance-eval-registration-v1)). 254 tests passing (73% coverage, ≥70% CI-gated). Published results: [`EVAL.md`](EVAL.md). Total real LLM spend across the entire build: **$2.00** ($1.27 OpenAI + $0.73 Anthropic, under a $3 hard cap).
 
