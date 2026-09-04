@@ -283,3 +283,49 @@ for one dimension at a time. Nothing is pushed; `master` is untouched at `6345ae
   fixes it, and that is what `app.py` now does with the reason recorded inline. This is
   the same family as the existing sidebar-ordering workaround. Worth watching on a
   Streamlit upgrade; `AppTest` does **not** catch it, so only a DOM check would.
+
+### Owner decision: git history retains the third-party address (2026-09-04)
+
+**Recorded late.** Section 5.1.4 required this under Blocked after session 1 and it was
+not written here — it was only reported in chat and in `a9a3f56`'s commit body. A fresh
+session reading STATE.md would have missed it. Corrected now, with the decision.
+
+`git log --all -S "hatcher.ry" --oneline` returns 8 commits. Five are Phase 0.5 and
+contain the address in file contents:
+
+```
+44f435e  Phase 1 entry: LLM substrate + provider-agnostic client
+d057915  Phase 0.5 sitting 2 part 2: form4 distribution + Stage 2 dryrun
+4f5616b  Phase 0.5 sitting 2 checkpoint: 10-K spike + Stage 1 redesign
+2721135  Phase 0.5 sitting 1: edgartools spike + findings
+e8a3733  Initialize redline: Phase 0 planning docs
+```
+
+The other three (`082be9f`, `a9a3f56`, `264738f`) are session 1's own commits, which quote
+the address while documenting its removal.
+
+**Decision: leave history alone.** Do not rewrite. Do not force-push. The working tree is
+already clean — 13 files purged, `scripts/ui_check.py` enforcing both address patterns
+permanently — and the address was a genuine contact at the time it was committed.
+
+Reasons a rewrite was rejected, so this is not reopened:
+
+1. **It would break the eval's tamper-evidence.** Rewriting changes every sha, including
+   the commits behind four annotated tags. `eval-pre-registration-v1` (`652fa8e`) and
+   `guidance-eval-registration-v1` (`a125d51`) are load-bearing; the latter's own message
+   describes itself as "the tamper-evident proof that the selection rule and panel were
+   fixed BEFORE any figures were extracted or scored." That tag's position in immutable
+   history *is* the pre-registration argument the README leads with, and both tag URLs
+   currently return 200 on GitHub.
+2. **Publishing it needs a force push**, which guardrail 5 forbids. Until pushed, local
+   and public tags disagree.
+3. **The proposed replacement was itself banned.** The rewrite as first specified targeted
+   `menachery.i@northeastern.edu`, which matches `ui_check.py`'s own `northeastern\.edu`
+   FORBIDDEN pattern and contradicts section 5.1.1 ("`ianmenachery@gmail.com` is the only
+   contact permitted anywhere in the repo"). It would have reintroduced a banned address
+   into all of history and failed the standing check.
+4. **It would falsify the record of the fix**, rewriting session 1's commit messages into
+   claims that `config/settings.toml` shipped an address it never shipped.
+
+If this is ever revisited, the replacement target must be `ianmenachery@gmail.com`, and
+the tag and force-push costs must be accepted explicitly.
