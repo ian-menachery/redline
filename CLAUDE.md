@@ -1,12 +1,12 @@
 # CLAUDE.md
 
-Operating manual for any agent session working in this repo (`AGENTS.md` points here). Reference sections by number in chat (e.g. "see §4"); code, config and docs cite these numbers, so keep them stable. Status and history live in `DECISIONS.md`, not here.
+Operating manual for any agent session working in this repo. Reference sections by number in chat (e.g. "see §4"); code, config and docs cite these numbers, so keep them stable. Status and history live in `DECISIONS.md`, not here.
 
 ## §1 — Project summary
 
 `redline` is a scheduled SEC EDGAR monitoring system for a fixed 8-ticker watchlist. It performs structured analysis on new filings (10-K / 10-Q / 8-K / Form 4) by combining (a) quarter-over-quarter section diffs on MD&A, Risk Factors, Legal Proceedings, and Quantitative Disclosures About Market Risk, and (b) Form 4 insider-trading correlation against filing events on a ±14-day window. An event-driven DCF layer revalues the non-financial names from XBRL financials and 8-K guidance. Flagged events surface via Streamlit dashboards. The project is graded by an evals harness running against a locked, pre-registered set of historical filing events; scores are reported per-subsystem and globally.
 
-It is a resume artifact for Ian's Dec 2026 full-time recruiting (primary: tech consulting, DS/analyst; secondary: SWE), and should defend well in any of those interview contexts.
+It is a portfolio and resume project, so it should hold up when Ian walks someone through it.
 
 ### What this project is NOT
 
@@ -40,9 +40,9 @@ These were debated, including a critical review pass. The reasoning is preserved
 
 3. **Risk Factors are sticky.** Companies copy-paste them year over year with minor legal-counsel edits. This is the single biggest risk to the project's headline feature. The noise filter is therefore first-class architecture, not an afterthought.
 
-4. **Insider-trading correlator has a base-rate problem.** Form 4 transactions happen weekly at large companies, mostly under pre-arranged 10b5-1 plans that are uncorrelated by design with then-current filings. The correlator MUST distinguish plan-driven from discretionary trades and define "anomalous" precisely, or it produces visually impressive but substantively meaningless output.
+4. **Insider-trading correlator has a base-rate problem.** Form 4 transactions happen weekly at large companies, mostly under pre-arranged 10b5-1 plans that are uncorrelated by design with then-current filings. The correlator must distinguish plan-driven from discretionary trades and define "anomalous" precisely, or it produces visually impressive but substantively meaningless output.
 
-5. **Evals harness is non-negotiable.** A locked set of historical filing events — 12 planned, 3 pre-registered so far (the remaining 9 deferred to a later phase) — each registered in a versioned file with a `locked_at` timestamp inside its entry. Cherry-picking structurally prevented. Eval is permanently locked — fresh events go in a separate "live operation log" for recent-activity demos, never into the graded eval.
+5. **Evals harness is required.** A locked set of historical filing events — 12 planned, 3 pre-registered so far (the remaining 9 deferred to a later phase) — each registered in a versioned file with a `locked_at` timestamp inside its entry. Cherry-picking structurally prevented. Eval is permanently locked — fresh events go in a separate "live operation log" for recent-activity demos, never into the graded eval.
 
 6. **Small fixed watchlist (8 tickers, 4 sectors), not universe-wide.** Quality of analysis matters more than coverage.
 
@@ -103,7 +103,7 @@ See `ARCHITECTURE.md` for the full system diagram, subsystem internals, SQLite s
 
 ## §7 — Code quality bar
 
-Standards that are non-negotiable in committed code:
+Standards for committed code:
 
 - **Type hints everywhere.** Including return types. `from __future__ import annotations` allowed when it simplifies things.
 - **Pydantic for structured data.** Config inputs, LLM outputs, internal data crossing subsystem boundaries.
@@ -154,7 +154,7 @@ See `ARCHITECTURE.md` §9 for the schemas and `ARCHITECTURE.md` §10 (`llm_call_
 
 **Rules:**
 
-- **Every LLM call is logged to SQLite** (`llm_call_log`: provider, model, prompt_version, tokens in/out, cost estimate, latency, call_site). No exceptions. Logging lives in the LLM client wrapper; bypassing it is a bug.
+- **Every LLM call is logged to SQLite** (`llm_call_log`: provider, model, prompt_version, tokens in/out, cost estimate, latency, call_site). Logging lives in the LLM client wrapper; bypassing it is a bug.
 - **Every output is Pydantic-validated.** A parse failure IS a call failure — retry once with the same prompt, then mark the filing's pipeline stage as `*_failed` (see `ARCHITECTURE.md` §7).
 - **Prompt templates are versioned.** Stored as `config/prompts/<name>_v<n>.txt` and selected by the call site's `PROMPT_VERSION`; `llm_call_log` records the version, so a prompt change is a version bump.
 - **Spend is capped, not cached.** There is no LLM response cache: the status machine keeps finished filings from being re-sent, and `llm.max_spend_usd` in `config/settings.toml` stops calls once logged spend reaches it (`SpendCapExceeded`).
