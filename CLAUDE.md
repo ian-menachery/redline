@@ -2,6 +2,8 @@
 
 Operating manual for any agent session working in this repo. Reference sections by number in chat (e.g. "see §4"); code, config and docs cite these numbers, so keep them stable. Status and history live in `DECISIONS.md`, not here.
 
+**Parked (2026-11-30):** no new work until Ian's Aug 2027 review. Where it stands and how to resume: `~/projects/ideas/lists/parked.md`. The unreviewed Sep 14–17 work sits in a local-only WIP commit on `pass/redline-readme-counts`, not on GitHub.
+
 ## §1 — Project summary
 
 `redline` is a scheduled SEC EDGAR monitoring system for a fixed 8-ticker watchlist. It performs structured analysis on new filings (10-K / 10-Q / 8-K / Form 4) by combining (a) quarter-over-quarter section diffs on MD&A, Risk Factors, Legal Proceedings, and Quantitative Disclosures About Market Risk, and (b) Form 4 insider-trading correlation against filing events on a ±14-day window. An event-driven DCF layer revalues the non-financial names from XBRL financials and 8-K guidance. Flagged events surface via Streamlit dashboards. The project is graded by an evals harness running against a locked, pre-registered set of historical filing events; scores are reported per-subsystem and globally.
