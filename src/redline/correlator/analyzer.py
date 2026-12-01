@@ -12,8 +12,11 @@ correlator-scanned:
 6. Record correlator_runs row regardless.
 
 Form 4 rows themselves don't need correlator analysis (they're the input
-data). At the start of each run we bulk-sweep ``status='parsed'`` Form 4s
-to ``analyzed`` so they don't sit at 'parsed' forever.
+data), and an 8-K is never diffed, so neither would ever leave ``parsed`` on
+its own. A sweep at the end of each run advances both (see
+:func:`_sweep_to_analyzed`) — without it the dashboard funnel can show more
+filings flagged than analyzed, because a flagged 8-K was still sitting at
+``parsed``.
 """
 from __future__ import annotations
 
@@ -112,13 +115,32 @@ def _insert_flagged(
     )
 
 
-def _sweep_form4_to_analyzed(conn: sqlite3.Connection) -> int:
-    """Form 4 rows have no analyzer-side work; transition them so they don't
-    sit at 'parsed' forever. Returns count updated."""
+def _sweep_to_analyzed(conn: sqlite3.Connection) -> int:
+    """Advance every ``parsed`` filing this subsystem is done with. Returns the
+    count updated.
+
+    Two populations, one transition. Form 4 rows have no analyzer-side work at
+    all — they are the correlator's *input*. Trigger filings do, and a
+    ``correlator_runs`` row is the record that it happened; the diff analyzer
+    advances the periodic filings it handles, but an 8-K is never diffed, so
+    without this it would sit at ``parsed`` forever even after being flagged.
+    That is what made the dashboard funnel non-monotonic: a flagged 8-K counted
+    under Flagged while being excluded from Analyzed.
+
+    Runs after the loop rather than before it, so the current pass's own
+    triggers are included and the state is correct by the time run_once returns.
+    """
     cur = conn.execute(
         """
         UPDATE filings_seen SET status = 'analyzed', last_attempted = ?
-        WHERE filing_type = '4' AND status = 'parsed'
+        WHERE status = 'parsed'
+          AND (
+              filing_type = '4'
+              OR EXISTS (
+                  SELECT 1 FROM correlator_runs cr
+                  WHERE cr.accession = filings_seen.accession
+              )
+          )
         """,
         (_now_iso(),),
     )
@@ -295,8 +317,6 @@ def run_once(
     client: LLMClient,
 ) -> dict:
     """One correlator pass."""
-    swept = _sweep_form4_to_analyzed(conn)
-
     prompt = _load_prompt()
     rows = _pending_rows(conn)
     per_filing: list[dict] = []
@@ -335,8 +355,12 @@ def run_once(
                 anomalous=None, confidence=None,
             )
 
+    # After the loop: every trigger handled above now has a correlator_runs row,
+    # so the sweep can advance it in the same pass that flagged it.
+    swept = _sweep_to_analyzed(conn)
+
     return {
-        "form4_swept_to_analyzed": swept,
+        "swept_to_analyzed": swept,
         "considered": len(rows),
         "analyzed": analyzed,
         "failed": failed,

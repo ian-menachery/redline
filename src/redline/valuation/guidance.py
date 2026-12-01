@@ -31,7 +31,7 @@ from typing import Any
 
 import edgar
 
-from redline.config import RedlineConfig
+from redline.config import RedlineConfig, require_edgar_contact
 from redline.llm.client import LLMClient
 from redline.llm.schemas import GuidanceExtraction, GuidanceFigure
 from redline.valuation.xbrl import DCF_EXCLUDED_SECTORS
@@ -224,7 +224,7 @@ def run_once(
     """Extract guidance from unprocessed item-2.02 8-Ks for the DCF names."""
     if filing_factory is None:
         filing_factory = edgar.find
-    edgar.set_identity(config.poller.edgar_user_agent)
+    edgar.set_identity(require_edgar_contact(config.poller.edgar_user_agent))
     min_conf = config.valuation.min_trigger_confidence
     reaffirm_tol = config.valuation.guidance_reaffirm_tolerance
     max_chars = config.valuation.max_exhibit_chars

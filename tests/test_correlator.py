@@ -16,7 +16,7 @@ from redline.config import (
     RedlineConfig,
     StorageConfig,
 )
-from redline.correlator.analyzer import _sweep_form4_to_analyzed, run_once
+from redline.correlator.analyzer import _sweep_to_analyzed, run_once
 from redline.correlator.signals import (
     Trade,
     cluster_signal,
@@ -332,6 +332,37 @@ def test_run_once_anomalous_flagged(db):
     assert payload["cluster"]["max_cluster_size"] == 3
 
 
+def test_a_flagged_8k_ends_the_run_at_analyzed(db):
+    """The funnel invariant, asserted where it is owed.
+
+    An 8-K is never diffed, so if the correlator flags one and leaves it at
+    'parsed' the dashboard counts it under Flagged but not under Analyzed — a
+    bar chart whose funnel runs backwards. Every filing in flagged_events must
+    be at 'analyzed' by the time run_once returns.
+    """
+    _seed_filing(db, accession="acc-8k", filing_type="8-K", filed_at="2026-05-01")
+    _seed_form4_filing(db, accession="acc-f4", filed_at="2026-05-02")
+    for i in range(3):
+        _seed_tx(db, accession="acc-f4", insider_name=f"insider_{i}",
+                 trade_date="2026-04-30", code="S", shares=50000, price=60.0)
+
+    client = MagicMock()
+    client.complete = MagicMock(return_value=CorrelatorVerdict(
+        anomalous=True, drivers=["3-insider sell cluster"], confidence=0.85,
+    ))
+
+    assert run_once(_config(), db, client)["flagged"] == 1
+
+    unanalyzed = db.execute(
+        """
+        SELECT fs.accession FROM flagged_events fe
+        JOIN filings_seen fs ON fs.accession = fe.accession
+        WHERE fs.status != 'analyzed'
+        """
+    ).fetchall()
+    assert unanalyzed == [], [r["accession"] for r in unanalyzed]
+
+
 def test_run_once_llm_says_not_anomalous_no_flag(db):
     _seed_filing(db, accession="acc-10q", filing_type="10-Q",
                  filed_at="2026-05-01", status="analyzed")
@@ -366,22 +397,48 @@ def test_idempotent_re_run_skips_already_scanned(db):
     assert second["considered"] == 0
 
 
-# ---- Form 4 sweep ---------------------------------------------------------
+# ---- parsed -> analyzed sweep ---------------------------------------------
 
 
-def test_form4_sweep_transitions_parsed_to_analyzed(db):
+def _statuses(conn) -> dict[str, str]:
+    return {
+        r["accession"]: r["status"]
+        for r in conn.execute("SELECT accession, status FROM filings_seen").fetchall()
+    }
+
+
+def test_sweep_transitions_parsed_form4s_to_analyzed(db):
     _seed_form4_filing(db, accession="f4-a", filed_at="2026-05-01")
     _seed_form4_filing(db, accession="f4-b", filed_at="2026-05-02")
 
-    count = _sweep_form4_to_analyzed(db)
-    assert count == 2
-
-    statuses = {
-        r["accession"]: r["status"]
-        for r in db.execute("SELECT accession, status FROM filings_seen").fetchall()
-    }
+    assert _sweep_to_analyzed(db) == 2
+    statuses = _statuses(db)
     assert statuses["f4-a"] == "analyzed"
     assert statuses["f4-b"] == "analyzed"
+
+
+def test_sweep_advances_a_trigger_the_correlator_has_run(db):
+    """An 8-K is never diffed, so the correlator is the only thing that can move
+    it off 'parsed'. Before this, a flagged 8-K stayed at 'parsed' forever and
+    the dashboard funnel showed more filings flagged than analyzed."""
+    _seed_filing(db, accession="8k-done", filing_type="8-K", filed_at="2026-05-01")
+    db.execute(
+        "INSERT INTO correlator_runs (accession, ran_at, trades_in_window, "
+        "discretionary_count, anomalous, confidence) VALUES (?, ?, 0, 0, 1, 0.9)",
+        ("8k-done", "2026-05-01T00:00:00Z"),
+    )
+
+    assert _sweep_to_analyzed(db) == 1
+    assert _statuses(db)["8k-done"] == "analyzed"
+
+
+def test_sweep_leaves_a_trigger_the_correlator_has_not_run(db):
+    """The sweep is evidence-driven, not type-driven: no correlator_runs row
+    means no work was done, so the filing stays where it is."""
+    _seed_filing(db, accession="8k-pending", filing_type="8-K", filed_at="2026-05-01")
+
+    assert _sweep_to_analyzed(db) == 0
+    assert _statuses(db)["8k-pending"] == "parsed"
 
 
 # ---- type scope -----------------------------------------------------------
@@ -395,7 +452,7 @@ def test_form4_rows_not_picked_up_as_triggers(db):
     result = run_once(_config(), db, client)
     # Form 4 row swept to analyzed but not considered as a trigger.
     assert result["considered"] == 0
-    assert result["form4_swept_to_analyzed"] == 1
+    assert result["swept_to_analyzed"] == 1
 
 
 # ---- failure semantics ---------------------------------------------------

@@ -54,7 +54,7 @@ def _config() -> RedlineConfig:
         ),
         diff=DiffConfig(),
         correlator=CorrelatorConfig(),
-        poller=PollerConfig(edgar_user_agent="Test (test@test)"),
+        poller=PollerConfig(edgar_user_agent="Redline (ianmenachery@gmail.com)"),
         storage=StorageConfig(db_path=":memory:"),
     )
 
@@ -503,4 +503,4 @@ def test_set_identity_called_with_config_ua(db):
     with patch("redline.fetcher.edgar") as mock_edgar:
         mock_edgar.find.return_value = _mock_filing(obj)
         run_once(_config(), db)
-    mock_edgar.set_identity.assert_called_with("Test (test@test)")
+    mock_edgar.set_identity.assert_called_with("Redline (ianmenachery@gmail.com)")

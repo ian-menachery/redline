@@ -28,7 +28,7 @@ import sys
 
 import edgar
 
-from redline.config import RedlineConfig
+from redline.config import RedlineConfig, require_edgar_contact
 from redline.poller import _insert_filing
 from redline.storage.db import open_db
 from redline.storage.schema import init_full_schema, seed_watchlist_from_yaml
@@ -80,7 +80,7 @@ def _dcf_eligible(conn) -> list[tuple[str, str]]:
 def backfill(config: RedlineConfig, conn, *, months: int) -> dict:
     """Backfill + qualify 8-Ks over a trailing ``months`` window. Returns a
     per-ticker summary. Network-bound; no LLM."""
-    edgar.set_identity(config.poller.edgar_user_agent)
+    edgar.set_identity(require_edgar_contact(config.poller.edgar_user_agent))
     cutoff = datetime.date.today() - datetime.timedelta(days=round(months * 30.5))
 
     per_ticker: list[dict] = []

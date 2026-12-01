@@ -23,7 +23,7 @@ from pathlib import Path
 
 import edgar
 
-from redline.config import RedlineConfig
+from redline.config import RedlineConfig, require_edgar_contact
 
 _LOG = logging.getLogger(__name__)
 
@@ -104,7 +104,7 @@ def run_once(config: RedlineConfig, conn: sqlite3.Connection) -> dict:
     Returns a summary dict suitable for logging; persists new filings to
     ``filings_seen`` with ``status='fetched'``.
     """
-    edgar.set_identity(config.poller.edgar_user_agent)
+    edgar.set_identity(require_edgar_contact(config.poller.edgar_user_agent))
 
     watchlist_rows = conn.execute(
         "SELECT cik, ticker FROM watchlist ORDER BY ticker"

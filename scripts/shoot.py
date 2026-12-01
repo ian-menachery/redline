@@ -33,7 +33,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from PIL import Image, ImageStat
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import sync_playwright
+
+# Paths are repo-relative; anchor them on this file so the script works from any
+# working directory rather than only from the repo root.
+_REPO = Path(__file__).resolve().parents[1]
 
 # Blank-frame thresholds. A flat paper-coloured frame lands near zero on both.
 _MIN_STDDEV = 12.0
@@ -87,7 +92,7 @@ def _runner_python() -> str:
     override = os.environ.get("REDLINE_PY")
     if override:
         return override
-    candidates = [Path(".venv/Scripts/python.exe"), Path(".venv/bin/python")]
+    candidates = [_REPO / ".venv/Scripts/python.exe", _REPO / ".venv/bin/python"]
     for c in candidates:
         if c.exists():
             return str(c)
@@ -97,27 +102,73 @@ def _runner_python() -> str:
     )
 
 
-def _wait_for_port(port: int, timeout: int = _SERVER_TIMEOUT) -> None:
+def _port_is_open(port: int) -> bool:
+    with socket.socket() as s:
+        s.settimeout(1)
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
+def _require_free_port(target: Target) -> None:
+    """Refuse to start if something already holds the port.
+
+    The failure this prevents is silent and publishes a lie. ``--server.port`` is
+    explicit, so a second Streamlit does not pick another port -- it errors, and
+    its output goes to DEVNULL. A probe that only asks "is anything listening"
+    then connects to the *stale* server from a previous run, the capture
+    succeeds against the previous revision of the app, the blank-frame
+    validation passes because it is a real page, and a stale frame is copied
+    over ``docs/`` as evidence of the current one.
+    """
+    if _port_is_open(target.port):
+        raise SystemExit(
+            f"Port {target.port} is already in use, so {target.label} would be "
+            "captured from whatever is already running there — most likely a "
+            "Streamlit this script left behind on an earlier run. Stop it and "
+            "retry rather than publishing a stale frame."
+        )
+
+
+def _wait_for_port(
+    port: int, proc: subprocess.Popen[bytes], timeout: int = _SERVER_TIMEOUT
+) -> None:
+    """Wait for the server to bind, failing fast if it dies instead.
+
+    Takes the handle as well as the port: the child's output is on DEVNULL, so
+    without checking ``poll()`` a server that exits immediately is
+    indistinguishable from one that is slow to start, and the script blocks for
+    the full timeout before reporting nothing useful.
+    """
     deadline = time.time() + timeout
     while time.time() < deadline:
-        with socket.socket() as s:
-            s.settimeout(1)
-            if s.connect_ex(("127.0.0.1", port)) == 0:
-                return
+        code = proc.poll()
+        if code is not None:
+            raise SystemExit(
+                f"Streamlit exited with code {code} before binding port {port}. "
+                "Its output is suppressed; re-run the same command by hand "
+                "without --server.headless to see why."
+            )
+        if _port_is_open(port):
+            return
         time.sleep(0.5)
     raise SystemExit(f"Streamlit did not open port {port} within {timeout}s")
 
 
 def _launch(target: Target, python: str) -> subprocess.Popen[bytes]:
-    proc = subprocess.Popen(
-        [python, "-m", "streamlit", "run", target.script,
+    """Start one app and return immediately.
+
+    Deliberately does *not* wait for the port. Waiting here means a server that
+    never binds raises before the caller holds the handle, so the child survives
+    the script and keeps the port — and the next run fails the same way, with
+    stdout and stderr on DEVNULL hiding why. The caller waits, inside the
+    try/finally that already terminates the process.
+    """
+    return subprocess.Popen(
+        [python, "-m", "streamlit", "run", str(_REPO / target.script),
          "--server.headless", "true", "--server.port", str(target.port),
          "--server.fileWatcherType", "none",
          "--browser.gatherUsageStats", "false"],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        cwd=_REPO, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
-    _wait_for_port(target.port)
-    return proc
 
 
 def _validate(path: Path) -> tuple[bool, float, int]:
@@ -130,9 +181,17 @@ def _validate(path: Path) -> tuple[bool, float, int]:
 
 
 def _capture(target: Target, *, embed: bool, tmp: Path) -> tuple[Path, float, int]:
-    """Screenshot one target, retrying with a longer settle on a blank frame."""
+    """Screenshot one target, retrying on a blank frame or a missing selector.
+
+    Both failure modes stay inside the loop. A ``wait_for_selector`` timeout is
+    not exceptional here: the content selector proves *real content* rendered, so
+    it legitimately never appears when the DB has nothing to show — an empty
+    ``flagged_events`` sends the disclosure app down its "no findings" branch and
+    no severity pill is ever drawn. Letting that escape gave a 60s hang and a raw
+    traceback instead of the curated message below.
+    """
     url = f"http://localhost:{target.port}/" + ("?embed=true" if embed else "")
-    last: tuple[float, int] = (0.0, 0)
+    reason = "no attempt completed"
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         try:
@@ -147,13 +206,30 @@ def _capture(target: Target, *, embed: bool, tmp: Path) -> tuple[Path, float, in
                                            state="visible", timeout=60_000)
                     page.wait_for_selector(target.content_selector,
                                            state="visible", timeout=60_000)
+                    # Wait for the webfont, then force one re-layout. Vega sizes
+                    # an axis gutter from measured label widths, and the page CSS
+                    # @imports Public Sans asynchronously — measure before it
+                    # lands and the gutter is cut for a fallback face, clipping
+                    # the longest label ("healthcare") once the real one paints.
+                    # Charts re-render on container resize, so nudging the
+                    # viewport re-measures against the font that is actually up.
+                    page.evaluate("document.fonts.ready")
+                    page.set_viewport_size(
+                        {"width": _VIEWPORT["width"] - 1,
+                         "height": _VIEWPORT["height"]})
+                    page.set_viewport_size(_VIEWPORT)
                     time.sleep(_SETTLE_SECONDS * attempt)
                     shot = tmp / f"{target.out.stem}_a{attempt}.png"
                     page.screenshot(path=str(shot), full_page=False)
+                except PlaywrightTimeout:
+                    reason = (f"content selector {target.content_selector!r} "
+                              "never became visible")
+                    print(f"  attempt {attempt}: {reason} -> TIMEOUT")
+                    continue
                 finally:
                     page.close()
                 ok, stddev, distinct = _validate(shot)
-                last = (stddev, distinct)
+                reason = f"blank frame (stddev {stddev:.1f}, {distinct} colors)"
                 print(f"  attempt {attempt}: stddev {stddev:.1f}, "
                       f"{distinct} colors -> {'OK' if ok else 'BLANK'}")
                 if ok:
@@ -161,8 +237,8 @@ def _capture(target: Target, *, embed: bool, tmp: Path) -> tuple[Path, float, in
         finally:
             browser.close()
     raise SystemExit(
-        f"{target.label}: blank screenshot after {_MAX_ATTEMPTS} attempts "
-        f"(stddev {last[0]:.1f}, {last[1]} colors). Nothing written to docs/."
+        f"{target.label}: no usable screenshot after {_MAX_ATTEMPTS} attempts "
+        f"— {reason}. Nothing written to docs/."
     )
 
 
@@ -175,8 +251,11 @@ def main() -> int:
     try:
         for target in TARGETS:
             print(f"\n{target.label} ({target.script})")
+            _require_free_port(target)
             proc = _launch(target, python)
             try:
+                # Inside the try: a server that never binds must still be reaped.
+                _wait_for_port(target.port, proc)
                 shot, stddev, distinct = _capture(target, embed=embed, tmp=tmp)
             finally:
                 proc.terminate()
@@ -184,10 +263,11 @@ def main() -> int:
                     proc.wait(timeout=15)
                 except subprocess.TimeoutExpired:
                     proc.kill()
-            target.out.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(shot, target.out)
-            size = target.out.stat().st_size
-            print(f"  wrote {target.out} ({size:,} bytes, stddev {stddev:.1f}, "
+            out = _REPO / target.out
+            out.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(shot, out)
+            size = out.stat().st_size
+            print(f"  wrote {out} ({size:,} bytes, stddev {stddev:.1f}, "
                   f"{distinct} colors)")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

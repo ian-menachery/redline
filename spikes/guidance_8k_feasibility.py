@@ -12,7 +12,7 @@ Decision rule (fixed before results):
   0.20-0.50 -> build narrow (only the names/figure types that hit)
   < 0.20   -> not viable; keep XBRL-only, document the null.
 
-Outputs: stdout + spike/guidance_8k_feasibility.json.
+Outputs: stdout + spikes/guidance_8k_feasibility.json.
 """
 from __future__ import annotations
 

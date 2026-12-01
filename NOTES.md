@@ -423,3 +423,120 @@ Both fixes are version-agnostic: mypy is clean and 256 tests pass on **both** 5.
 5.56.0. `requirements.txt` now pins `edgartools==5.56.0` — the version actually verified
 against, and the one whose `py.typed` keeps this class of error visible in future. Pinning
 back to 5.31.0 would have restored the false clean.
+
+## §14 — EDGAR contact guard: tightened past the brief's spec (2026-09-14)
+
+`AGENT_BRIEF.md` §5.1.2 specified the load-time contact check precisely: *"if the resolved
+string lacks `"@"`, raise `RuntimeError`."* That was implemented literally, and the result
+was a guard whose own docstring said it *"refuses a placeholder outright"* while accepting
+`you@example.com` — which the README then told every user to set. `example.com` is RFC 2606
+reserved and can never receive mail, so anyone following the install steps verbatim sent the
+SEC exactly the unreachable contact the guard existed to prevent. The check passed its spec
+and failed its purpose.
+
+`RedlineConfig.from_toml` now rejects RFC 2606 / RFC 6761 reserved domains as a second
+condition, via `redline.config.is_documentation_domain`. Two consequences worth knowing:
+
+- **The test fixtures had to move off `example.com`.** They use the owner's address, which
+  `AGENT_BRIEF.md` §5.1.1 makes the only contact permitted anywhere in the tree — so it is
+  also the only value that keeps `scripts/ui_check.py`'s contact scan clean.
+- **The matching is on the domain, not the string.** `scripts/ui_check.py` previously did
+  `address.endswith("example.com")`, which waved through any real address at
+  `notexample.com` and friends — the allowlist it was rewritten to be was bypassable by
+  registering a lookalike domain. Both callers now share the one definition in `config.py`,
+  so the loader's guard and the repo scan cannot drift apart.
+
+The two lines that must spell out a deliverable-looking address to test this opt out with an
+inline `# ui-check: allow-address` marker. That replaced a file-level exclusion list:
+per-line, visible at the point of use, and it cannot silently cover the rest of a file the
+way the old `EXCLUDED` set did.
+
+## §15 — The dashboards were rendering in the banned typeface (2026-09-14)
+
+Found while verifying a code-review finding that `.stMetric` had been dropped from the
+`page_css()` font selector. It had — but the selector was in worse shape than that. The rule
+read:
+
+```css
+html, body, [class*="css"], .stMarkdown, .stDataFrame { font-family: 'Public Sans', ... }
+```
+
+`[class*="css"]` was written when Streamlit's generated class names looked like
+`css-1a2b3c`. They are `st-emotion-cache-1a2b3c` now, so that clause had silently stopped
+matching anything. That matters because Streamlit nests a generated-class div **inside**
+`.stMarkdown` which re-declares `font-family`: styling the wrapper applies the rule and the
+inner div immediately overrides it, so every paragraph inherited the override. Headings were
+worse still — Streamlit styles the bare `h1`..`h6` elements, which beats anything inherited.
+
+Measured with Playwright against the live app (`getComputedStyle`, not by eye): hero `h1`,
+finding headlines, severity pills, topic chips, sidebar items and meta rows were **all**
+rendering in `Source Sans` — the exact string `scripts/ui_check.py` lists in `FORBIDDEN` as
+"default Streamlit typeface". The check passed the whole time because it greps source text
+and the page CSS *said* Public Sans. A design lock that cannot observe the rendered page
+cannot enforce a rendered-page rule.
+
+Two non-obvious things the fix depends on, both now pinned by tests in
+`test_dashboard_ui.py` because neither is recoverable from reading the selector:
+
+1. **`[class*="st-emotion-cache"]` is load-bearing**, not belt-and-braces. Plus a separate
+   `.stMarkdown :is(h1, h2, h3, h4, h5, h6)` rule for headings.
+2. **That selector must exempt `[data-testid="stIconMaterial"]`.** Streamlit draws expander
+   and sidebar-collapse arrows as Material Symbols *ligatures* — the span's text content is
+   literally `keyboard_arrow_right`. The first version of the fix overrode the icon font too,
+   and every expander in both apps rendered its arrow as the word `_arrow_right` overlapping
+   the label. Caught by looking at the regenerated screenshot, not by any check.
+
+Also fixed in `scripts/shoot.py` while regenerating: Vega sizes an axis gutter from measured
+label widths, and the page CSS `@import`s Public Sans asynchronously, so a chart measured
+before the font landed got a gutter cut for the fallback face and clipped its longest label
+("healthcare" lost its leading `h`). The capture now awaits `document.fonts.ready` and nudges
+the viewport to force one re-measure.
+
+## §16 — A styled selector that nothing emits (2026-09-17)
+
+The same failure mode as §15, one layer down, found by a code review of the design pass.
+`page_css()` carried the whole "figures" treatment:
+
+```css
+.figure, .stDataFrame td, .stDataFrame th {
+  font-family: 'IBM Plex Mono'; font-variant-numeric: tabular-nums;
+}
+```
+
+Neither selector matched anything on either page. No app ever emitted `class="figure"`, and
+`st.dataframe` renders a **canvas-based glide-data-grid** — there are no `<td>`/`<th>`
+elements inside `[data-testid="stDataFrame"]` for CSS to reach, so the padding, border,
+header-face and tabular-nums rules were all dead. Numeric columns never aligned, which was
+the entire stated purpose of the rule.
+
+Both guards reported it healthy the whole time, for the same reason §15's did:
+`check_shared_ui()` grepped `ui.py` for the literal string `tabular-nums`, and
+`test_page_css_is_style_block` asserted the token appeared in the CSS. **The token was
+present and the treatment was on no page, and a source grep cannot tell those apart.**
+
+The fix generalises the lesson rather than patching the one rule:
+
+- `ui.OWNED_CLASSES` names every class the design system owns, and `ui.MARKUP_BUILDERS` /
+  `ui.render_samples()` are the emitters. `check_owned_classes()` asserts four things:
+  every owned class has a CSS rule, every owned class appears in the *rendered* builder
+  output, every non-Streamlit class styled in `page_css()` is registered, and every builder
+  is reached from an entrypoint.
+- Rendered, not grepped, is the load-bearing part. `severity_pill` composes its class from
+  an argument (`class="severity-pill severity-{key}"`), so no `class="severity-major"`
+  literal exists anywhere in the tree — a source scan for one finds nothing and passes. The
+  check calls the builders and inspects what actually comes out.
+- The dead `.stDataFrame` rules are gone. Streamlit's grid right-aligns numeric columns
+  natively, so nothing regressed; `.figure` is now emitted on the inline figures in both
+  apps, which is where the mono face was wanted.
+
+Each of those checks has a test that deliberately breaks the invariant (`test_ui_check.py`),
+because a guard only ever exercised against a clean tree proves nothing — which is how both
+of the guards it replaces came to pass vacuously.
+
+One more thing surfaced by unifying the address regex (§14 claimed "one definition, two
+callers"; only the *domain* judgment was shared, extraction was still duplicated and the two
+patterns already differed). `redline.config._ADDRESS` had no TLD requirement, so pointing
+the repo scan at it immediately flagged `actions/checkout@v4` and a Google Fonts `wght@400`
+as leaked contacts. The shared pattern now requires a dotted TLD, and the scan reads every
+address on a line rather than the first — a line holding the owner's address followed by a
+third party's used to pass on the strength of the leading match.

@@ -30,6 +30,14 @@ _FLAG_REASON_LABELS = {
     "correlator_anomaly": "Unusual insider trading",
     "both":               "Disclosure change + insider trading",
 }
+# Plurals are stated, not derived. Only the first label is a regular noun —
+# suffixing "s" turns the other two into "unusual insider tradings" and
+# "disclosure change + insider tradings", which pluralises the wrong word.
+_FLAG_REASON_PLURALS = {
+    "diff_material":      "disclosure changes",
+    "correlator_anomaly": "insider-trading anomalies",
+    "both":               "disclosure + insider-trading flags",
+}
 _CHANGE_TYPE_LABELS = {
     "addition":     "New content added",
     "removal":      "Content removed",
@@ -63,6 +71,22 @@ def _humanize_filing_type(t: str | None) -> str:
 
 def _humanize_flag_reason(r: str | None) -> str:
     return _FLAG_REASON_LABELS.get(r or "", r or "—")
+
+
+def _humanize_flag_reason_count(r: str | None, n: int) -> str:
+    """``n`` findings of reason ``r``, as a countable noun phrase.
+
+    Falls back to a generic "flag" for an unrecognised reason rather than
+    pluralising the em-dash placeholder into "—s". The membership test is
+    against the dict this is about to *index*, not the labels dict: guarding one
+    and indexing the other turns "add a fourth flag reason" into a KeyError that
+    takes the findings view down. :func:`test_flag_reason_dicts_agree` pins the
+    two key sets together so the divergence is caught at the source instead.
+    """
+    key = r or ""
+    if key not in _FLAG_REASON_LABELS or key not in _FLAG_REASON_PLURALS:
+        return "flag" if n == 1 else "flags"
+    return _FLAG_REASON_LABELS[key].lower() if n == 1 else _FLAG_REASON_PLURALS[key]
 
 
 def _humanize_section(s: str | None) -> str:

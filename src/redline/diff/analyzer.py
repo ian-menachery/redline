@@ -91,7 +91,7 @@ def _find_prior(
         WHERE fs.cik = ?
           AND fs.filing_type = ?
           AND fs.filed_at < ?
-          AND fs.status IN ('parsed', 'analyzed', 'flagged')
+          AND fs.status IN ('parsed', 'analyzed')
         ORDER BY fs.filed_at DESC
         LIMIT 1
         """,

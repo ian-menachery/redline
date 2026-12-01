@@ -264,6 +264,42 @@ def _assumptions_are_placeholder(v: dict) -> bool:
         return False
 
 
+_RANGE_KEYS = ("bear", "base", "bull")
+
+
+def _has_range(v: dict) -> bool:
+    """Is every number the range prose and the range chart will read present?
+
+    All three, not just ``bear``. The prose formats the three in sequence and
+    ``ui.range_bar`` takes all three positionally, so a partially-written row
+    formats the first fine and then raises ``unsupported format string passed to
+    NoneType.__format__`` on the second — which takes the whole Valuations page
+    down, not just the one card it belongs to. The guard has to cover everything
+    it gates.
+    """
+    return all(v.get(k) is not None for k in _RANGE_KEYS)
+
+
+def _range_prose(v: dict) -> str:
+    """The bear/base/bull sentence, as markup.
+
+    ``md_escape`` is not optional here and its absence is invisible in source.
+    ``unsafe_allow_html`` permits HTML; it does not turn markdown *off*, so three
+    unescaped ``$`` amounts in one string are a KaTeX expression as far as
+    Streamlit is concerned, and the sentence renders as italic math. Caught on
+    the rendered page, not in review — :func:`test_range_prose_escapes_dollars`
+    pins it.
+    """
+    bear, base, bull = (
+        ui.figure(data.md_escape(f"${v[k]:,.0f}")) for k in _RANGE_KEYS
+    )
+    return (
+        f"Modeled range <strong>{bear}</strong> conservative · "
+        f"<strong>{base}</strong> base case · <strong>{bull}</strong> "
+        "optimistic, per share."
+    )
+
+
 def _valuation_card(v: dict, ticker: str) -> None:
     """One company's modeled range.
 
@@ -275,17 +311,18 @@ def _valuation_card(v: dict, ticker: str) -> None:
     st.markdown(f"#### {ticker} · {v['company']}")
     if _assumptions_are_placeholder(v):
         st.markdown(
-            '<span class="severity-pill severity-major">Illustrative — not '
-            "validated</span> Fed by placeholder assumptions (WACC / terminal "
-            "growth / reference price not yet verified); treat the range as "
+            ui.severity_pill("major", "Illustrative — not validated")
+            + " Fed by placeholder assumptions (WACC / terminal growth / "
+            "reference price not yet verified); treat the range as "
             "illustrative only.",
             unsafe_allow_html=True,
         )
-    st.markdown(data.md_escape(
-        f"Modeled range **${v['bear']:,.0f}** conservative · "
-        f"**${v['base']:,.0f}** base case · **${v['bull']:,.0f}** optimistic, "
-        "per share."
-    ))
+    # One guard for the prose and the chart below it (see _has_range).
+    has_range = _has_range(v)
+    if has_range:
+        st.markdown(_range_prose(v), unsafe_allow_html=True)
+    else:
+        st.markdown("Modeled range unavailable for this company.")
 
     ref, asof = v.get("ref"), v.get("asof")
     if ref:
@@ -301,7 +338,7 @@ def _valuation_card(v: dict, ticker: str) -> None:
     st.caption("A modeled range from the company's own reported cash flows — "
                "not a recommendation.")
 
-    if v.get("bear") is not None:
+    if has_range:
         st.altair_chart(
             ui.range_bar(ticker=ticker, bear=v["bear"], base=v["base"],
                          bull=v["bull"], reference=v.get("ref")),

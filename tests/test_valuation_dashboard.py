@@ -117,3 +117,43 @@ def test_placeholder_guardrail_detection():
     assert va._assumptions_are_placeholder(_row_with_projection()) is False  # is_placeholder False
     assert va._assumptions_are_placeholder({"assumptions_json": None}) is False
     assert va._assumptions_are_placeholder({}) is False
+
+
+# ---- range guard ----------------------------------------------------------
+
+
+def test_has_range_requires_all_three_numbers():
+    """Guarding on ``bear`` alone was the bug: the prose reads base and bull
+    one line later, so a partial row crashed the whole page rather than
+    degrading the single card."""
+    full = {"bear": 352.0, "base": 483.0, "bull": 592.0}
+    assert va._has_range(full)
+    for missing in ("bear", "base", "bull"):
+        partial = dict(full, **{missing: None})
+        assert not va._has_range(partial), missing
+    assert not va._has_range({})
+
+
+def test_has_range_accepts_a_legitimate_zero():
+    # 0.0 is a real per-share value, not an absent one; an `if v.get(k)` test
+    # would discard it. The check is `is not None` for that reason.
+    assert va._has_range({"bear": 0.0, "base": 0.0, "bull": 0.0})
+
+
+def test_range_prose_escapes_dollars():
+    """unsafe_allow_html permits HTML; it does not disable markdown.
+
+    Three bare "$" amounts in one string is a KaTeX expression to Streamlit, and
+    the sentence renders as italic math — which is exactly what happened on the
+    live page when md_escape was dropped from this line during a refactor.
+    """
+    prose = va._range_prose({"bear": 352.0, "base": 483.0, "bull": 592.0})
+    escaped = "\\$"
+    assert "$" not in prose.replace(escaped, "")
+    assert prose.count(escaped) == 3
+    assert "$352" in prose.replace(escaped, "$")
+
+
+def test_range_prose_wraps_every_figure_in_the_mono_class():
+    prose = va._range_prose({"bear": 1.0, "base": 2.0, "bull": 3.0})
+    assert prose.count('class="figure"') == 3

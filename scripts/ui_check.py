@@ -15,11 +15,18 @@ Run: ``python scripts/ui_check.py``. Exit 0 clean, 1 with findings on stderr.
 """
 from __future__ import annotations
 
-import pathlib
 import re
 import subprocess
 import sys
 from pathlib import Path
+
+from redline.config import find_addresses, is_documentation_domain
+
+# Every path here is repo-relative, so anchor on the file rather than the process
+# CWD. Run this from scripts/ with CWD-relative paths and the globs match
+# nothing and the palette check passes vacuously — a silent clean on an
+# unchecked tree, which is worse than a crash.
+_REPO = Path(__file__).resolve().parents[1]
 
 # Regex -> why it is banned. Reported verbatim, so keep the reasons terse.
 FORBIDDEN: dict[str, str] = {
@@ -37,24 +44,20 @@ OWNER_ADDRESSES = frozenset({
     "79431330+ian-menachery@users.noreply.github.com",
 })
 
-# RFC 2606 reserves these for documentation; they can never be a real mailbox,
-# which is why placeholders and test fixtures are allowed to use them. Anything
-# outside this set and OWNER_ADDRESSES is a finding.
-_RESERVED_DOMAINS = ("example.com", "example.org", "example.net",
-                     "example.edu", ".invalid", ".test", ".localhost")
+# Placeholders on RFC 2606 documentation domains are allowed anywhere: they can
+# never be a real mailbox, so a doc example is fine and a real third-party
+# address is not. Both halves of that judgment — what counts as an address, and
+# whether its domain is reserved — live in redline.config, which needs the same
+# two to reject an undeliverable EDGAR contact. One definition, two callers, so
+# the contact guard and this scan cannot drift apart. Carrying a second regex
+# here was the subtler bug: the scan found a candidate with one pattern and the
+# guard re-parsed it with another, and tightening either desynced them silently.
 
-_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
-
-# These necessarily name the banned tokens: the brief specifies them, this script
-# encodes them, and STATE.md logs the decision about them (section 5.1.4 requires
-# recording which commits carry the address). Excluding the three is not a
-# loophole — none is shipped UI, and any other file naming a token is a real
-# finding. The log has to be able to name what it is logging.
-EXCLUDED: frozenset[str] = frozenset({
-    "AGENT_BRIEF.md",
-    "STATE.md",
-    "scripts/ui_check.py",
-})
+# Escape hatch for the handful of lines that must spell out a deliverable-looking
+# address to test the guard that rejects them. Deliberately per *line*, not per
+# file: a file-level exclusion list silently covers everything else in the file,
+# which is how a real address hid in the tree in the first place.
+_ALLOW_MARKER = "ui-check: allow-address"
 
 # Every hex value the design surface is allowed to contain. The first seven are
 # the interface palette (the six section 9 values plus the theme's
@@ -76,7 +79,14 @@ _OKABE_ITO = {
 }
 PALETTE: frozenset[str] = frozenset(_INTERFACE | _OKABE_ITO)
 
-DASHBOARD = Path("src/redline/dashboard")
+# Selectors Streamlit owns, not us. page_css() has to reach some of its internals
+# (the generated-class wrappers, the block container) to set the typeface and the
+# measure; those are not design vocabulary and are exempt from the
+# declared-and-emitted rule in check_owned_classes.
+STREAMLIT_SELECTORS: frozenset[str] = frozenset({"block-container"})
+
+DASHBOARD = _REPO / "src" / "redline" / "dashboard"
+THEME = _REPO / ".streamlit" / "config.toml"
 ENTRYPOINTS: tuple[str, ...] = ("app.py", "valuation_app.py")
 SHARED_UI = "ui.py"
 
@@ -88,34 +98,44 @@ TEXT_SUFFIXES = frozenset({".py", ".md", ".toml", ".yaml", ".yml", ".txt", ".cfg
 MAX_EXPANDERS_PER_APP: int | None = None
 
 
-def _tracked_text_files(*, apply_exclusions: bool = True) -> list[str]:
-    """Repo-relative paths of git-tracked text files.
+def _tracked_text_files() -> list[str]:
+    """Repo-relative paths of every git-tracked text file.
 
-    ``apply_exclusions`` drops the files that necessarily name the banned design
-    tokens. The contact scan passes ``False``: no file is allowed a non-owner
-    address, including the brief and this script.
+    No exclusions. The contact scan is the only caller and no file gets to hold a
+    non-owner address, including the brief and this script.
     """
     out = subprocess.run(
-        ["git", "ls-files"], capture_output=True, text=True, check=True
+        ["git", "ls-files"], cwd=_REPO, capture_output=True, text=True, check=True
     ).stdout.splitlines()
-    return [
-        p for p in out
-        if (not apply_exclusions or p not in EXCLUDED)
-        and Path(p).suffix.lower() in TEXT_SUFFIXES
-    ]
+    return [p for p in out if Path(p).suffix.lower() in TEXT_SUFFIXES]
+
+
+def _design_surface() -> list[Path]:
+    """The files the design rules govern: the dashboard package plus the theme.
+
+    Scoped deliberately. These are rules about rendered UI, so applying them to
+    the whole tree turns ordinary prose into a build failure — "built with a
+    three-stage filter" in a README is not a vanity footer, and a test asserting
+    the apps never call ``st.info`` would trip the ban by naming it.
+    """
+    # rglob, not glob: the standard Streamlit multipage layout puts views in a
+    # pages/ subdirectory, and a non-recursive glob would exempt every one of
+    # them from the palette and forbidden-token checks while still printing
+    # "clean" — the silent pass on an unchecked tree this module opens by
+    # warning about.
+    return sorted(DASHBOARD.rglob("*.py")) + [THEME]
 
 
 def check_forbidden() -> list[str]:
-    """Every banned token, scanned over the whole tracked tree."""
+    """Every banned token, scanned over the design surface."""
     findings: list[str] = []
-    for path in _tracked_text_files():
-        try:
-            text = Path(path).read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
+    for path in _design_surface():
+        if not path.exists():
             continue
+        text = path.read_text(encoding="utf-8")
         for pattern, reason in FORBIDDEN.items():
             if re.search(pattern, text, re.IGNORECASE):
-                findings.append(f"{path}: {reason} ({pattern})")
+                findings.append(f"{path.name}: {reason} ({pattern})")
     return findings
 
 
@@ -170,21 +190,31 @@ def check_contacts() -> list[str]:
 
     Scans every tracked text file with no exclusions. Placeholders are allowed
     only on RFC 2606 reserved domains, which cannot resolve to a real mailbox —
-    so a doc example is fine and a real third-party address is not.
+    so a doc example is fine and a real third-party address is not. That test
+    matches on the *domain*, not the raw string: a domain that merely ends with a
+    reserved one is a perfectly deliverable domain, and waving it through would
+    reopen the hole this check exists to close.
+
+    Reported per line, so a finding points at the line to fix and a line may opt
+    out with the marker (see :data:`_ALLOW_MARKER`).
     """
     findings: list[str] = []
-    for path in _tracked_text_files(apply_exclusions=False):
+    for rel in _tracked_text_files():
         try:
-            text = pathlib.Path(path).read_text(encoding="utf-8")
+            text = (_REPO / rel).read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
-        for found in sorted(set(_EMAIL.findall(text))):
-            low = found.lower()
-            if low in OWNER_ADDRESSES:
+        for lineno, line in enumerate(text.splitlines(), start=1):
+            if _ALLOW_MARKER in line:
                 continue
-            if any(low.endswith(d) for d in _RESERVED_DOMAINS):
-                continue
-            findings.append(f"{path}: non-owner contact address {found!r}")
+            for found in sorted(set(find_addresses(line))):
+                if found.lower() in OWNER_ADDRESSES:
+                    continue
+                if is_documentation_domain(found):
+                    continue
+                findings.append(
+                    f"{rel}:{lineno}: non-owner contact address {found!r}"
+                )
     return findings
 
 
@@ -195,8 +225,7 @@ def check_palette() -> list[str]:
     literal in an app file is a finding, not a style preference.
     """
     findings: list[str] = []
-    targets = sorted(DASHBOARD.glob("*.py")) + [Path(".streamlit/config.toml")]
-    for path in targets:
+    for path in _design_surface():
         if not path.exists():
             continue
         text = path.read_text(encoding="utf-8")
@@ -226,6 +255,63 @@ def check_shared_ui() -> list[str]:
         )
     if "max-width" not in text:
         findings.append(f"{SHARED_UI}: no content max-width constraint")
+    return findings + check_owned_classes()
+
+
+def check_owned_classes() -> list[str]:
+    """Every class the design system owns is both styled and emitted.
+
+    The grep above is necessary and nowhere near sufficient, and this is the
+    check that says so. ``tabular-nums`` was present in ``ui.py`` for the whole
+    design pass while the rule carrying it selected ``.figure`` and
+    ``.stDataFrame td`` -- a class no app emitted and a table element Streamlit
+    draws to canvas and therefore never renders. The token was in the source,
+    the treatment was on no page, and a source grep cannot tell those apart.
+
+    Three assertions against :data:`redline.dashboard.ui.OWNED_CLASSES`. Every
+    owned class must have a rule behind it, and must appear in the *rendered*
+    output of the markup builders -- rendered, not grepped, because
+    ``severity_pill`` composes its class from an argument, so no
+    ``class="severity-major"`` literal exists anywhere in the tree to find. The
+    third runs the other way: a class styled here but not declared owned is
+    vocabulary nobody registered, which is how the first dead rule got in.
+
+    Then the reach check, which is the same question one level up: a builder no
+    entrypoint calls puts its class on no page either.
+    """
+    from redline.dashboard import ui
+
+    findings: list[str] = []
+    css = ui.page_css()
+    emitted = ui.render_samples()
+
+    for name in sorted(ui.OWNED_CLASSES):
+        if not re.search(rf"\.{re.escape(name)}\s*[,{{]", css):
+            findings.append(
+                f"{SHARED_UI}: .{name} is declared owned but has no CSS rule"
+            )
+        if not re.search(rf'class="[^"]*\b{re.escape(name)}\b', emitted):
+            findings.append(
+                f"{SHARED_UI}: .{name} is styled but no builder emits it "
+                "(the rule renders nowhere)"
+            )
+
+    styled = {m.group(1) for m in re.finditer(r"\.([a-z][a-z0-9-]*)\s*[,{]", css)}
+    for name in sorted(styled - ui.OWNED_CLASSES - STREAMLIT_SELECTORS):
+        findings.append(
+            f"{SHARED_UI}: .{name} is styled but not in OWNED_CLASSES "
+            "(unregistered vocabulary)"
+        )
+
+    apps = "\n".join(
+        (DASHBOARD / name).read_text(encoding="utf-8")
+        for name in ENTRYPOINTS if (DASHBOARD / name).exists()
+    )
+    for builder in ui.MARKUP_BUILDERS:
+        if f"ui.{builder}(" not in apps:
+            findings.append(
+                f"{SHARED_UI}: ui.{builder}() is not called by any entrypoint"
+            )
     return findings
 
 

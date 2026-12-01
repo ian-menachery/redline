@@ -217,7 +217,7 @@ Out of scope for MVP. Architecture stub: a `notifier` interface that takes a `Fl
 Filings flow through statuses on `filings_seen.status`:
 
 ```
-fetched → parsed → analyzed → flagged
+fetched → parsed → analyzed
    ↓        ↓         ↓
 fetch_  parse_   analysis_
 failed  failed   failed
@@ -228,9 +228,25 @@ failed  failed   failed
 **Transitions:**
 - `fetched` → `parsed`: fetcher succeeds, parser extracts sections
 - `parsed` → `analyzed`: diff analyzer + correlator both complete
-- `analyzed` → `flagged`: at least one materiality threshold cleared OR correlator anomalous
-- `analyzed` (terminal, not flagged): subsystems ran, nothing notable surfaced
+- `analyzed` (terminal): subsystems ran, whether or not anything surfaced
 - Any stage → corresponding `*_failed`: with `last_attempted` timestamp and `failure_reason` string
+
+**There is no `flagged` status.** Being flagged is a *fact recorded in another
+table* (`flagged_events`), not a pipeline stage: one filing can be flagged by the
+diff analyzer, the correlator, or both, and the pipeline is equally done with it
+either way. An earlier version of this document listed `analyzed → flagged` and
+three queries filtered on it, but nothing ever wrote the value — dead read-side
+vocabulary that made the dashboard funnel look right while hiding a real bug.
+
+**The `parsed → analyzed` sweep.** Two filing types have no diff-analyzer work:
+Form 4s (they are the correlator's *input*) and 8-Ks (never diffed — only
+periodic filings have a prior period to compare against). Neither would leave
+`parsed` on its own, so `correlator.analyzer._sweep_to_analyzed` advances any
+`parsed` row that is a Form 4 or carries a `correlator_runs` row, and it runs
+*after* the correlator loop so the current pass's own triggers are included.
+Without it a correlator-flagged 8-K stayed at `parsed` forever, and the dashboard
+counted it under Flagged while excluding it from Analyzed — a funnel that ran
+backwards.
 
 **Retry semantics:**
 - Each poll cycle, before checking for new filings: scan for rows in any `*_failed` status with `last_attempted < now - 1hr`
@@ -245,7 +261,7 @@ failed  failed   failed
 2. **T+~0:** Fetcher pulls the raw filing via `edgartools`. `filings_content` row written with raw HTML + extracted sections. Status → `parsed`.
 3. **T+~0:** Diff analyzer triggered. Looks up the prior PLTR 10-Q from `filings_content`. Stage 1 (rule-based) produces 47 surviving chunks. Stage 2 (Haiku) gates them — 41 marked non-substantive, 6 pass. Stage 3 (Sonnet) summarizes each of the 6, all written to `diff_results` with materiality scores.
 4. **T+~0:** Correlator triggered. Queries `form4_transactions` for PLTR in the ±14d window. 9 transactions, 7 marked 10b5-1 (filtered out). 2 remaining discretionary. Volume / direction / cluster signals computed. Sonnet verdict synthesized → `correlator_payload`.
-5. **T+~0:** Materiality check. 3 of 6 `diff_results` clear threshold; correlator flags anomalous. `flagged_events` row written. Status → `flagged`.
+5. **T+~0:** Materiality check. 3 of 6 `diff_results` clear threshold; correlator flags anomalous. `flagged_events` row written; status stays `analyzed` (see §7 — flagged is a row in another table, not a stage).
 6. **T+~0:** Dashboard reload picks up the new flagged event. Alert (Phase 2) fires if configured.
 
 Total latency target: < 2 min from EDGAR appearance to flagged event written. Dominated by Sonnet calls (3 × Stage 3 + 1 correlator ≈ 4 calls × ~20s).
@@ -332,7 +348,7 @@ cik              TEXT NOT NULL REFERENCES watchlist(cik)
 filing_type      TEXT NOT NULL        -- '10-K' | '10-Q' | '8-K' | '4'
 period_end       DATE                 -- nullable (8-K, Form 4 have none)
 filed_at         TIMESTAMP NOT NULL
-status           TEXT NOT NULL        -- fetched | parsed | analyzed | flagged | *_failed | failed_permanent
+status           TEXT NOT NULL        -- fetched | parsed | analyzed | *_failed | failed_permanent
 last_attempted   TIMESTAMP
 failure_reason   TEXT
 retry_count      INTEGER NOT NULL DEFAULT 0

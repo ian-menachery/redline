@@ -6,6 +6,8 @@ may be sparse). We assert the spec compiles, not pixels.
 """
 from __future__ import annotations
 
+import pytest
+
 from redline.dashboard import ui
 
 _PROJ = [
@@ -94,26 +96,52 @@ def test_watchlist_by_sector_and_empty():
     _ok(ui.watchlist_by_sector([]))
 
 
-def test_count_axes_use_integer_ticks():
+def _count_axes(chart):
+    """Every axis on ``chart`` that carries an explicit tick-value list."""
+    spec = ui.chart_to_spec(chart)
+    return [v["axis"] for v in spec["encoding"].values()
+            if isinstance(v, dict) and isinstance(v.get("axis"), dict)
+            and "values" in v["axis"]]
+
+
+@pytest.mark.parametrize("chart, top", [
+    (ui.watchlist_by_sector([{"sector": "tech"}, {"sector": "tech"},
+                             {"sector": "financials"}, {"sector": "financials"}]), 2),
+    (ui.pipeline_funnel([("Fetched", 8), ("Parsed", 8),
+                         ("Analyzed", 6), ("Flagged", 3)]), 8),
+    (ui.materiality_hist([0.9, 0.6, 0.8]), 1),
+    # Regression: the operational DB carries 110 filings. A per-integer axis put
+    # 111 labels on a ~700px axis; the step is what bounds the label count.
+    (ui.pipeline_funnel([("Fetched", 110), ("Parsed", 90),
+                         ("Analyzed", 37), ("Flagged", 12)]), 110),
+])
+def test_count_axes_use_bounded_integer_ticks(chart, top):
     # Regression: with 4 sectors x 2 companies the sector chart's x-axis rendered
     # "0.0 0.1 ... 2.0" — fractional ticks for a tally, which reads as a rate.
-    # Every count-valued axis must pin tickMinStep=1 and drop the decimals.
-    for chart in (
-        ui.watchlist_by_sector([{"sector": "tech"}, {"sector": "tech"},
-                                {"sector": "financials"}, {"sector": "financials"}]),
-        ui.pipeline_funnel([("Fetched", 8), ("Parsed", 8), ("Analyzed", 6), ("Flagged", 3)]),
-        ui.materiality_hist([0.9, 0.6, 0.8]),
-    ):
-        spec = ui.chart_to_spec(chart)
-        axes = [v["axis"] for v in spec["encoding"].values()
-                if isinstance(v, dict) and isinstance(v.get("axis"), dict)
-                and "values" in v["axis"]]
-        assert axes, "no count axis carried explicit tick values"
-        for axis in axes:
-            # Enumerated, not hinted: tickMinStep alone is ignored by the
-            # bundled renderer and format="d" then yields duplicate labels.
-            assert axis["values"] == list(range(len(axis["values"])))
-            assert axis["format"] == "d"
+    # Every count-valued axis must drop the decimals *and* stay legible at scale.
+    axes = _count_axes(chart)
+    assert axes, "no count axis carried explicit tick values"
+    for axis in axes:
+        values = axis["values"]
+        # Enumerated, not hinted: tickMinStep alone is ignored by the bundled
+        # renderer and format="d" then yields duplicate labels.
+        assert all(isinstance(v, int) for v in values)
+        assert axis["format"] == "d"
+        assert values[0] == 0
+        assert len(values) <= ui._MAX_COUNT_TICKS, f"{len(values)} tick labels"
+        steps = {b - a for a, b in zip(values, values[1:], strict=False)}
+        assert len(steps) == 1, f"non-uniform tick step: {sorted(steps)}"
+        assert values[-1] >= top, "the last tick must reach the tallest bar"
+
+
+def test_materiality_axis_covers_clustered_scores():
+    # The y-tick range is derived from a Python re-bin, not from Vega's actual
+    # binning. _tallest_bin is only ever an over-estimate over the [0, 1] domain,
+    # so the axis must still span every score however tightly they cluster.
+    scores = [0.61, 0.62, 0.63]
+    for axis in _count_axes(ui.materiality_hist(scores)):
+        assert axis["values"][-1] >= ui._tallest_bin(scores)
+        assert ui._tallest_bin(scores) >= 1
 
 
 def test_materiality_score_axis_stays_fractional():
@@ -122,3 +150,26 @@ def test_materiality_score_axis_stays_fractional():
     spec = ui.chart_to_spec(ui.materiality_hist([0.55, 0.62, 0.9]))
     assert "Materiality (0" in str(spec["encoding"]["x"])
     assert "tickMinStep" not in str(spec["encoding"]["x"])
+
+
+def test_page_css_reaches_streamlit_generated_elements():
+    # Regression, and the reason is not guessable from the selector alone.
+    # Streamlit nests a generated-class div inside .stMarkdown that re-declares
+    # font-family, so styling the wrapper alone loses and every paragraph falls
+    # back to the default face. The selector used to read [class*="css"], which
+    # matched the old css-1a2b3c class names and silently stopped matching when
+    # they became st-emotion-cache-1a2b3c. scripts/ui_check.py greps source text
+    # and cannot see a rendered-font regression, so it is pinned here.
+    css = ui.page_css()
+    assert '[class*="st-emotion-cache"]' in css
+    # Headings need their own rule: Streamlit styles the bare h1..h6 elements,
+    # which beats anything inherited from the wrapper.
+    assert ":is(h1, h2, h3, h4, h5, h6)" in css
+
+
+def test_page_css_exempts_material_icon_spans():
+    # Streamlit draws expander and sidebar-collapse arrows as Material Symbols
+    # *ligatures* — the span's text content is literally "keyboard_arrow_right".
+    # Overriding font-family on those spans renders the ligature name as prose
+    # across the whole UI. Dropping this :not() is a visible break, so pin it.
+    assert '[class*="st-emotion-cache"]:not([data-testid="stIconMaterial"])' in ui.page_css()

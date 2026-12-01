@@ -12,6 +12,8 @@
 # Rev 2026-08-01: dashboards add ui.page_css() + data.md_escape(); bump forces
 # Streamlit Cloud to reinstall the editable package so these new attrs deploy
 # (stale-venv gotcha — see the streamlit-cloud-stale-editable-install memory).
+# Rev 2026-09-17: app.py imports data._humanize_flag_reason_count and the
+# ui.py markup builders (figure/severity_pill/meta_row); same bump, same reason.
 
 # Install the local redline package itself (src-layout). Streamlit Cloud
 # runs `pip install -r requirements.txt` and would otherwise fail at
@@ -28,7 +30,12 @@ pyyaml>=6.0
 anthropic>=0.40
 python-dotenv>=1.0
 pytest>=8.0
-streamlit>=1.30
+# Floor is the API, not a guess: both dashboards pass width="stretch" to
+# st.altair_chart, which only grew that parameter in 1.51.0 (st.dataframe got
+# it one release earlier, in 1.49.0 — the chart call is the binding
+# constraint). Against an older resolve every chart raises TypeError on first
+# render. Verified locally against 1.57.0.
+streamlit>=1.51
 
 # OpenAI client — Phase 1 starts on OpenAI (gpt-4o-mini + gpt-4o) to consume
 # Ian's $4.98 of OpenAI credits, then falls over to Anthropic on

@@ -39,7 +39,7 @@ def _config() -> RedlineConfig:
         ),
         diff=DiffConfig(),
         correlator=CorrelatorConfig(),
-        poller=PollerConfig(edgar_user_agent="Test (test@test)"),
+        poller=PollerConfig(edgar_user_agent="Redline (ianmenachery@gmail.com)"),
         storage=StorageConfig(db_path=":memory:"),
     )
 
@@ -282,4 +282,4 @@ def test_set_identity_called_with_config_ua(seeded_db):
     finally:
         p.stop()
 
-    mock_edgar.set_identity.assert_called_with("Test (test@test)")
+    mock_edgar.set_identity.assert_called_with("Redline (ianmenachery@gmail.com)")

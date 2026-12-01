@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+from collections import Counter
 
 import streamlit as st
 
@@ -32,6 +33,7 @@ from redline.dashboard.data import (
     _humanize_date,
     _humanize_filing_type,
     _humanize_flag_reason,
+    _humanize_flag_reason_count,
     _humanize_section,
     _humanize_topic,
     _severity,
@@ -75,8 +77,17 @@ def _inject_css() -> None:
 def _pipeline_counts(conn: sqlite3.Connection) -> dict[str, int]:
     """Cumulative reached-stage counts, so the funnel stays monotonic.
 
-    A filing at ``flagged`` has necessarily passed ``parsed`` and ``analyzed``,
-    so each stage counts everything at or beyond it.
+    ``parsed`` and ``analyzed`` count everything at or beyond that stage, so a
+    filing further down the pipeline is counted at every stage it passed.
+
+    ``flagged`` is deliberately the odd one out: it counts distinct accessions
+    in ``flagged_events``, not a status. There is no ``status='flagged'`` — the
+    pipeline's terminal success state is ``analyzed``, and being flagged is a
+    fact recorded in another table rather than a stage. That mix is what made
+    this chart non-monotonic once: the correlator wrote a flagged_events row for
+    an 8-K but left it at ``parsed``, so it counted under Flagged and not under
+    Analyzed. :func:`redline.correlator.analyzer._sweep_to_analyzed` now closes
+    that gap; the monotonicity test pins it.
     """
     def one(sql: str) -> int:
         return int(conn.execute(sql).fetchone()["n"])
@@ -84,9 +95,9 @@ def _pipeline_counts(conn: sqlite3.Connection) -> dict[str, int]:
     return {
         "fetched": one("SELECT COUNT(*) AS n FROM filings_seen"),
         "parsed": one("SELECT COUNT(*) AS n FROM filings_seen "
-                      "WHERE status IN ('parsed', 'analyzed', 'flagged')"),
+                      "WHERE status IN ('parsed', 'analyzed')"),
         "analyzed": one("SELECT COUNT(*) AS n FROM filings_seen "
-                        "WHERE status IN ('analyzed', 'flagged')"),
+                        "WHERE status = 'analyzed'"),
         "flagged": one("SELECT COUNT(DISTINCT accession) AS n FROM flagged_events"),
     }
 
@@ -99,31 +110,28 @@ def _render_flag_margin(events: list[dict]) -> None:
     column rather than repeating it.
     """
     st.markdown("##### Flags")
-    reasons: dict[str, int] = {}
-    for e in events:
-        reasons[e["flag_reason"]] = reasons.get(e["flag_reason"], 0) + 1
-    for reason, n in sorted(reasons.items(), key=lambda kv: -kv[1]):
-        label = _humanize_flag_reason(reason).lower()
-        # These labels are all regular nouns ("disclosure change", "unusual
-        # insider trading"), so an "s" is enough; nothing here needs a table.
-        st.markdown(f"**{n}** {label if n == 1 else label + 's'}")
+    reasons = Counter(e["flag_reason"] for e in events)
+    for reason, n in reasons.most_common():
+        st.markdown(
+            ui.meta_row(
+                f"<strong>{ui.figure(n)}</strong> "
+                f"{_humanize_flag_reason_count(reason, n)}"
+            ),
+            unsafe_allow_html=True,
+        )
 
-    bands: dict[str, int] = {}
-    for e in events:
-        band = _severity(e["materiality_max"])[0]
-        bands[band] = bands.get(band, 0) + 1
+    bands = Counter(_severity(e["materiality_max"])[0] for e in events)
     if bands:
-        st.markdown('<div class="meta-row">By severity</div>', unsafe_allow_html=True)
-        for band, n in sorted(bands.items(), key=lambda kv: -kv[1]):
+        st.markdown(ui.meta_row("By severity"), unsafe_allow_html=True)
+        for band, n in bands.most_common():
             st.markdown(
-                f'<div class="meta-row"><strong>{n}</strong> {band.lower()}</div>',
+                ui.meta_row(f"<strong>{ui.figure(n)}</strong> {band.lower()}"),
                 unsafe_allow_html=True,
             )
 
 
-def _render_pipeline(conn: sqlite3.Connection) -> None:
+def _render_pipeline(conn: sqlite3.Connection, counts: dict[str, int]) -> None:
     """Throughput and finding-severity distribution, each headed as text."""
-    counts = _pipeline_counts(conn)
     st.markdown("##### Filings by pipeline stage")
     st.altair_chart(
         ui.pipeline_funnel([
@@ -141,12 +149,11 @@ def _render_pipeline(conn: sqlite3.Connection) -> None:
         st.altair_chart(ui.materiality_hist(materialities), width="stretch")
 
 
-def _render_hero(conn: sqlite3.Connection) -> None:
+def _render_hero(conn: sqlite3.Connection, counts: dict[str, int]) -> None:
     latest = conn.execute("SELECT MAX(filed_at) AS d FROM filings_seen").fetchone()["d"]
     asof = (latest or "")[:10]
     st.markdown(
-        f'# Redline <span class="dim" style="font-size:15px;font-weight:400">'
-        f"{'as of ' + asof if asof else ''}</span>",
+        "# Redline " + ui.title_suffix(f"as of {asof}" if asof else ""),
         unsafe_allow_html=True,
     )
     st.markdown(
@@ -157,13 +164,17 @@ def _render_hero(conn: sqlite3.Connection) -> None:
         "filing it came from."
     )
 
-    counts = _pipeline_counts(conn)
     analyzed, flagged_distinct = counts["analyzed"], counts["flagged"]
+    # Counted, not asserted: the watchlist is config, and a hardcoded 8 here is a
+    # claim the page cannot back up if the config ever changes.
+    monitored = len(_watchlist(conn))
 
     st.markdown(
-        f"**8** companies monitored · **{analyzed}** filings through the full "
-        f"parse, diff and analyze pipeline · **{flagged_distinct}** flagged for a "
-        "material disclosure change or an insider-trading anomaly."
+        f"<strong>{ui.figure(monitored)}</strong> companies monitored · "
+        f"<strong>{ui.figure(analyzed)}</strong> filings through the full parse, "
+        f"diff and analyze pipeline · <strong>{ui.figure(flagged_distinct)}</strong> "
+        "flagged for a material disclosure change or an insider-trading anomaly.",
+        unsafe_allow_html=True,
     )
 
     with st.expander("About this project"):
@@ -190,22 +201,16 @@ def _render_hero(conn: sqlite3.Connection) -> None:
 # Render: sidebar
 # ---------------------------------------------------------------------------
 
-def _render_sidebar(conn: sqlite3.Connection) -> dict:
+def _render_sidebar(conn: sqlite3.Connection, counts: dict[str, int]) -> dict:
     st.sidebar.markdown("## Redline")
 
-    # Pipeline status
-    total = conn.execute("SELECT COUNT(*) AS n FROM filings_seen").fetchone()["n"]
-    analyzed = conn.execute(
-        "SELECT COUNT(*) AS n FROM filings_seen WHERE status IN ('analyzed', 'flagged')"
-    ).fetchone()["n"]
-    flagged = conn.execute(
-        "SELECT COUNT(DISTINCT accession) AS n FROM flagged_events"
-    ).fetchone()["n"]
+    # Pipeline status. Same counts the hero and the funnel show — taken from the
+    # one query pass in main() so the three can never disagree.
     st.sidebar.markdown(
         f"**Pipeline status**\n\n"
         f"- 8 companies monitored\n"
-        f"- {analyzed} of {total} filings analyzed\n"
-        f"- **{flagged} findings**"
+        f"- {counts['analyzed']} of {counts['fetched']} filings analyzed\n"
+        f"- **{counts['flagged']} findings**"
     )
     st.sidebar.divider()
 
@@ -317,10 +322,11 @@ def _render_finding_card(conn: sqlite3.Connection, event: dict) -> None:
     st.divider()
     # Header
     st.markdown(
-        f'<span class="severity-pill severity-{severity_class}">{severity_label}</span>'
-        f'<strong>{event["company_name"]}</strong>'
-        f' &nbsp;·&nbsp; <span class="dim">{event["ticker"]}'
-        f' &nbsp;·&nbsp; {_humanize_filing_type(event["filing_type"])}</span>',
+        ui.severity_pill(severity_class, severity_label)
+        + f'<strong>{event["company_name"]}</strong>'
+        + " &nbsp;·&nbsp; "
+        + ui.dim(f'{event["ticker"]} &nbsp;·&nbsp; '
+                 f'{_humanize_filing_type(event["filing_type"])}'),
         unsafe_allow_html=True,
     )
     date_line = f"Filed {abs_date}" + (f" · {rel_date}" if rel_date else "")
@@ -328,8 +334,8 @@ def _render_finding_card(conn: sqlite3.Connection, event: dict) -> None:
         f" &nbsp;·&nbsp; Period {event['period_end']}" if event.get("period_end") else ""
     )
     st.markdown(
-        f'<div class="meta-row">{date_line}{period_line} '
-        f'&nbsp;·&nbsp; {_humanize_flag_reason(event["flag_reason"])}</div>',
+        ui.meta_row(f"{date_line}{period_line} &nbsp;·&nbsp; "
+                    f'{_humanize_flag_reason(event["flag_reason"])}'),
         unsafe_allow_html=True,
     )
 
@@ -339,7 +345,7 @@ def _render_finding_card(conn: sqlite3.Connection, event: dict) -> None:
     # Topic chips
     if unique_topics:
         chips_html = "".join(
-            f'<span class="topic-chip">{t}</span>'
+            ui.topic_chip(t)
             for t in unique_topics[:10]
         )
         st.markdown(chips_html, unsafe_allow_html=True)
@@ -368,9 +374,9 @@ def _render_finding_card(conn: sqlite3.Connection, event: dict) -> None:
                 )
                 sev_lbl, sev_cls = _severity(s.get("materiality"))
                 st.markdown(
-                    f'<span class="severity-pill severity-{sev_cls}">{sev_lbl}</span>'
-                    f"**{sec_label}** &nbsp;·&nbsp; "
-                    f'<span class="dim">{change_label}</span>',
+                    ui.severity_pill(sev_cls, sev_lbl)
+                    + f"<strong>{sec_label}</strong> &nbsp;·&nbsp; "
+                    + ui.dim(change_label),
                     unsafe_allow_html=True,
                 )
                 st.markdown(md_escape(s.get("summary", "")))
@@ -378,7 +384,7 @@ def _render_finding_card(conn: sqlite3.Connection, event: dict) -> None:
                 if sub_topics:
                     st.markdown(
                         "".join(
-                            f'<span class="topic-chip">{_humanize_topic(t)}</span>'
+                            ui.topic_chip(_humanize_topic(t))
                             for t in sub_topics
                         ),
                         unsafe_allow_html=True,
@@ -474,6 +480,10 @@ def main() -> None:
     )
     _inject_css()
     conn = _conn()
+    # Queried once per rerun and passed down: the sidebar, the hero and the
+    # funnel all report the same four numbers, and three independent copies of
+    # the SQL is how they drift apart.
+    counts = _pipeline_counts(conn)
 
     # Render the sidebar BEFORE the main-area hero. The hero uses
     # ``st.columns`` and ``st.expander``; with Streamlit 1.57.0 those,
@@ -481,9 +491,9 @@ def main() -> None:
     # delta-path identity so their session state stops persisting across
     # reruns. Calling the sidebar first avoids the interaction. Visual
     # layout is unchanged (the sidebar renders left regardless of order).
-    filters = _render_sidebar(conn)
+    filters = _render_sidebar(conn, counts)
 
-    _render_hero(conn)
+    _render_hero(conn, counts)
     st.divider()
 
     events = _flagged_filings(conn, **filters)
@@ -496,7 +506,7 @@ def main() -> None:
             "The default view, with no filters applied, shows every flagged event."
         )
         st.divider()
-        _render_pipeline(conn)
+        _render_pipeline(conn, counts)
         return
 
     # Sort by severity then most-recent flagged_at first.
@@ -525,7 +535,7 @@ def main() -> None:
             _render_finding_card(conn, event)
 
     st.divider()
-    _render_pipeline(conn)
+    _render_pipeline(conn, counts)
 
 
 if __name__ == "__main__":

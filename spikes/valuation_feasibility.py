@@ -19,7 +19,7 @@ needs an order-of-magnitude signal, not production precision (Phase 2 builds
 the real typed extractor). Over-counting churn slightly is acceptable and
 noted.
 
-Outputs: stdout summary + spike/valuation_feasibility.json (gitignored).
+Outputs: stdout summary + spikes/valuation_feasibility.json (gitignored).
 """
 from __future__ import annotations
 

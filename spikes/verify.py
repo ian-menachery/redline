@@ -9,7 +9,7 @@ the specific extractions we need for Phase 1 actually work on real filings:
                              10b5-1 indicator, plan-adoption free text
   CVNA 2023-07-19 8-K → item-level extraction (debt restructuring)
 
-Output goes to stdout and a structured summary file at spike/findings.json.
+Output goes to stdout and a structured summary file at spikes/findings.json.
 Not committed.
 """
 from __future__ import annotations

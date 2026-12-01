@@ -30,7 +30,7 @@ import uuid
 
 import edgar
 
-from redline.config import RedlineConfig
+from redline.config import RedlineConfig, require_edgar_contact
 from redline.valuation import fcf
 from redline.valuation.models import load_assumptions
 from redline.valuation.xbrl import dcf_eligible_companies
@@ -123,7 +123,7 @@ def run_validation(
     company_factory=edgar.Company,
 ) -> dict:
     """Run the FCF-base validation across DCF-eligible companies. Writes eval_runs."""
-    edgar.set_identity(config.poller.edgar_user_agent)
+    edgar.set_identity(require_edgar_contact(config.poller.edgar_user_agent))
     assumptions = load_assumptions(config.valuation.assumptions_path)
     mapping = fcf.load_fcf_mapping(config.valuation.fcf_mapping_path)
     tolerance = config.valuation.fcf_validation_tolerance

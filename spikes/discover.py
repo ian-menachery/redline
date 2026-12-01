@@ -4,7 +4,7 @@ Probes what edgartools exposes for the three filing types we care about.
 Run this FIRST to learn the real API surface; then write a tighter
 verification script against the discovered API.
 
-Not committed; lives under spike/ for the duration of Phase 0.5.
+Not committed; lives under spikes/ for the duration of Phase 0.5.
 """
 from __future__ import annotations
 

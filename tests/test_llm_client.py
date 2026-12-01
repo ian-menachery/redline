@@ -51,7 +51,7 @@ def _config(provider: str = "openai") -> RedlineConfig:
         ),
         diff=DiffConfig(),
         correlator=CorrelatorConfig(),
-        poller=PollerConfig(edgar_user_agent="Test (test@test)"),
+        poller=PollerConfig(edgar_user_agent="Redline (ianmenachery@gmail.com)"),
         storage=StorageConfig(db_path=":memory:"),
     )
 

@@ -36,7 +36,7 @@ if TYPE_CHECKING:
     # stays behind TYPE_CHECKING and costs nothing at import time.
     from edgar.entity import EntityFiling
 
-from redline.config import RedlineConfig
+from redline.config import RedlineConfig, require_edgar_contact
 from redline.correlator.analyzer import run_once as correlator_run_once
 from redline.diff.analyzer import run_once as diff_run_once
 from redline.eval.models import EvalEvent
@@ -161,7 +161,7 @@ def _replay_10k_diff_event(
     Returns (accession_to_grade, notes). ``accession_to_grade`` is None on
     fatal backfill failure (e.g. couldn't locate the target filing).
     """
-    edgar.set_identity(config.poller.edgar_user_agent)
+    edgar.set_identity(require_edgar_contact(config.poller.edgar_user_agent))
 
     target = _fetch_period_filing(ticker=ticker, form="10-K", period_label=period_label)
     if target is None:
@@ -217,7 +217,7 @@ def replay_pltr_karp_form4_2024(
     cluster (Nov 2024) is in the ±14d window of PLTR's Q3 2024 10-Q filed
     2024-11-05 (NOTES.md spike confirmed accession 0001321655-24-000209).
     """
-    edgar.set_identity(config.poller.edgar_user_agent)
+    edgar.set_identity(require_edgar_contact(config.poller.edgar_user_agent))
 
     # Trigger filing: PLTR Q3 2024 10-Q
     trigger = _fetch_period_filing(ticker="PLTR", form="10-Q", period_label="Q3 2024")

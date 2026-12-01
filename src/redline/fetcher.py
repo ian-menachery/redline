@@ -32,7 +32,7 @@ from typing import Any
 
 import edgar
 
-from redline.config import RedlineConfig
+from redline.config import RedlineConfig, require_edgar_contact
 
 _LOG = logging.getLogger(__name__)
 
@@ -459,7 +459,7 @@ def run_once(config: RedlineConfig, conn: sqlite3.Connection) -> dict:
 
     Returns a summary dict for logging.
     """
-    edgar.set_identity(config.poller.edgar_user_agent)
+    edgar.set_identity(require_edgar_contact(config.poller.edgar_user_agent))
     max_retries = config.poller.max_retries
     retry_after_hours = config.poller.retry_after_hours
 

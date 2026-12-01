@@ -31,7 +31,7 @@ from typing import Any, cast
 
 import edgar
 
-from redline.config import RedlineConfig
+from redline.config import RedlineConfig, require_edgar_contact
 from redline.valuation import fcf
 from redline.valuation.dcf import (
     DcfInputs,
@@ -224,7 +224,7 @@ def run_once(
     force: bool = False,
 ) -> dict:
     """One revaluation pass over the DCF-eligible watchlist companies."""
-    edgar.set_identity(config.poller.edgar_user_agent)
+    edgar.set_identity(require_edgar_contact(config.poller.edgar_user_agent))
     assumptions = load_assumptions(config.valuation.assumptions_path)
     mapping = fcf.load_fcf_mapping(config.valuation.fcf_mapping_path)
 
@@ -351,7 +351,7 @@ def run_guidance_revaluations(
     """
     if company_factory is None:
         company_factory = edgar.Company
-    edgar.set_identity(config.poller.edgar_user_agent)
+    edgar.set_identity(require_edgar_contact(config.poller.edgar_user_agent))
     assumptions = load_assumptions(config.valuation.assumptions_path)
     mapping = fcf.load_fcf_mapping(config.valuation.fcf_mapping_path)
 

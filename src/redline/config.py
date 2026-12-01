@@ -8,10 +8,105 @@ they change too infrequently to warrant a config knob.
 from __future__ import annotations
 
 import os
+import re
 import tomllib
 from pathlib import Path
 
 from pydantic import BaseModel, Field
+
+# RFC 2606 / RFC 6761 reserve these for documentation and testing. None can ever
+# resolve to a deliverable mailbox, so an address on one is a placeholder however
+# real it looks -- which is what the EDGAR contact guard below and
+# scripts/ui_check.py both need to recognise.
+RESERVED_DOMAINS = ("example.com", "example.org", "example.net", "example.edu")
+RESERVED_TLDS = ("invalid", "test", "localhost", "example")
+# The domain must carry a dotted TLD of two or more letters. Not pedantry: the
+# same pattern backs the repo-wide contact scan in scripts/ui_check.py, and
+# without the TLD requirement it reports every "name@version" string in the tree
+# -- actions/checkout@v4, a Google Fonts wght@400 -- as a leaked contact address.
+# A bare "t@t" is likewise not a contact; the EDGAR guard still rejects it,
+# because a name with no deliverable domain is not one either.
+_ADDRESS = re.compile(r"[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})")
+
+
+def find_addresses(text: str) -> list[str]:
+    """Every email address in ``text``, in order of appearance.
+
+    The single extraction point. ``scripts/ui_check.py`` scans the tree for
+    non-owner contacts and this module rejects undeliverable EDGAR contacts;
+    both need to agree on what counts as an address, and two regexes that drift
+    apart means the repo scan stops covering the contact guard.
+
+    All of them, not just the first: a line carrying the owner's address *and* a
+    third party's would otherwise be waved through on the strength of the one in
+    front.
+    """
+    return [m.group(0) for m in _ADDRESS.finditer(text)]
+
+
+def first_address(text: str) -> str | None:
+    """The first email address in ``text``, or ``None`` if there is none.
+
+    What a contact string resolves to -- ``"Redline (you@example.com)"`` names
+    one contact, so the guards below judge the first address and ignore any
+    trailing noise.
+    """
+    found = find_addresses(text)
+    return found[0] if found else None
+
+
+def is_documentation_domain(address: str) -> bool:
+    """Is ``address`` on a domain reserved for documentation or testing?
+
+    Takes the whole contact string (``"Redline (you@example.com)"`` is fine) and
+    inspects the first address in it. Matching is on the domain, not the raw
+    string: a domain that merely *ends with* a reserved one is an ordinary
+    deliverable domain, and treating it as a placeholder would be the bug.
+
+    Returns ``False`` when there is no address to judge -- absence is the
+    caller's problem to report, not this function's.
+    """
+    match = _ADDRESS.search(address)
+    if not match:
+        return False
+    domain = match.group(1).lower().rstrip(".")
+    if any(domain == d or domain.endswith("." + d) for d in RESERVED_DOMAINS):
+        return True
+    return domain.rsplit(".", 1)[-1] in RESERVED_TLDS
+
+
+def require_edgar_contact(user_agent: str) -> str:
+    """Return ``user_agent`` if EDGAR may be told it, else raise.
+
+    SEC EDGAR fair access requires a genuine contact, and a placeholder is the
+    same violation as sending none -- including the documentation domains, since
+    ``you@example.com`` looks like a contact and can never receive one.
+
+    Called at the ``edgar.set_identity`` sites rather than at config load, which
+    is the difference between a guard and a tripwire. Loading config is not
+    making a request: the read-only dashboards build a ``RedlineConfig`` and
+    never touch EDGAR, so failing them for this policy takes down a page over a
+    rule it does not exercise. Conversely a config built directly -- in a test,
+    a fixture, a replay path -- bypasses ``from_toml`` entirely, so a guard
+    living there never sees it. Validating where the value is *used* covers
+    every path that can actually reach the SEC, and only those.
+    """
+    if not isinstance(user_agent, str) or "@" not in user_agent:
+        raise RuntimeError(
+            "EDGAR requires a real contact address, and redline refuses to send "
+            "a placeholder. Set REDLINE_EDGAR_UA, or poller.edgar_user_agent in "
+            'config/settings.toml, to "AppName (<your-email>)" — got '
+            f"{user_agent!r}."
+        )
+    if is_documentation_domain(user_agent):
+        raise RuntimeError(
+            "EDGAR requires a contact the SEC can actually reach, and "
+            f"{user_agent!r} sits on a domain reserved for documentation "
+            "(RFC 2606), which can never receive mail. Set REDLINE_EDGAR_UA, "
+            "or poller.edgar_user_agent in config/settings.toml, to your own "
+            "address."
+        )
+    return user_agent
 
 
 class OpenAIConfig(BaseModel):
@@ -131,18 +226,10 @@ class RedlineConfig(BaseModel):
         if env_db := os.environ.get("REDLINE_DB_PATH"):
             data.setdefault("storage", {})["db_path"] = env_db
         # REDLINE_EDGAR_UA overrides poller.edgar_user_agent; the settings value
-        # is the fallback. SEC EDGAR fair access requires a genuine contact, and
-        # a placeholder is the same violation as sending none, so validate here
-        # and refuse outright rather than let the omission surface as a 403
-        # partway through a run.
+        # is the fallback. Resolution only -- the contact is *validated* at the
+        # edgar.set_identity call sites via require_edgar_contact(), so a
+        # placeholder cannot reach the SEC but also cannot take down a dashboard
+        # that never makes a request.
         if env_ua := os.environ.get("REDLINE_EDGAR_UA"):
             data.setdefault("poller", {})["edgar_user_agent"] = env_ua
-        resolved_ua = data.get("poller", {}).get("edgar_user_agent")
-        if not isinstance(resolved_ua, str) or "@" not in resolved_ua:
-            raise RuntimeError(
-                "EDGAR requires a real contact address, and redline refuses to send "
-                "a placeholder. Set REDLINE_EDGAR_UA, or poller.edgar_user_agent in "
-                'config/settings.toml, to "AppName (you@example.com)" — got '
-                f"{resolved_ua!r}."
-            )
         return cls(**data)

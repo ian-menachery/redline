@@ -11,7 +11,7 @@ then computes the distributions that feed Phase 1 design decisions:
 
 Outputs:
   - stdout summary
-  - spike/form4_distribution.json (machine-readable; gitignored)
+  - spikes/form4_distribution.json (machine-readable; gitignored)
 """
 from __future__ import annotations
 
