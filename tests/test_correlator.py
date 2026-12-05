@@ -441,6 +441,20 @@ def test_sweep_leaves_a_trigger_the_correlator_has_not_run(db):
     assert _statuses(db)["8k-pending"] == "parsed"
 
 
+def test_sweep_leaves_a_periodic_filing_for_the_diff_analyzer(db):
+    """A 10-Q gets a correlator_runs row too, but the diff analyzer only picks
+    up 'parsed' rows; sweeping it first would skip its diff permanently."""
+    _seed_filing(db, accession="10q-run", filing_type="10-Q", filed_at="2026-05-01")
+    db.execute(
+        "INSERT INTO correlator_runs (accession, ran_at, trades_in_window, "
+        "discretionary_count, anomalous, confidence) VALUES (?, ?, 0, 0, 0, 0.5)",
+        ("10q-run", "2026-05-01T00:00:00Z"),
+    )
+
+    assert _sweep_to_analyzed(db) == 0
+    assert _statuses(db)["10q-run"] == "parsed"
+
+
 # ---- type scope -----------------------------------------------------------
 
 

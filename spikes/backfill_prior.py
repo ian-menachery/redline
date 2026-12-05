@@ -17,7 +17,7 @@ import sys
 
 import edgar
 
-from redline.config import RedlineConfig
+from redline.config import RedlineConfig, require_edgar_contact
 from redline.storage.db import open_db
 from redline.storage.schema import init_full_schema
 
@@ -26,7 +26,7 @@ PRIOR_ACCESSION = "0001321655-25-000131"  # PLTR Q3 2025 10-Q
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 cfg = RedlineConfig.from_toml()
-edgar.set_identity(cfg.poller.edgar_user_agent)
+edgar.set_identity(require_edgar_contact(cfg.poller.edgar_user_agent))
 
 print(f"Looking up {PRIOR_ACCESSION}...")
 f = edgar.find(PRIOR_ACCESSION)

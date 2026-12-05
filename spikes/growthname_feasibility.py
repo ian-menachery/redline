@@ -19,7 +19,7 @@ import sqlite3
 
 import edgar
 
-from redline.config import RedlineConfig
+from redline.config import RedlineConfig, require_edgar_contact
 from redline.valuation import fcf
 from redline.valuation.dcf import value_dcf
 from redline.valuation.models import load_assumptions, to_dcf_inputs
@@ -75,7 +75,7 @@ def _trailing_cagr(conn: sqlite3.Connection, cik: str):
 
 def main() -> None:
     config = RedlineConfig.from_toml("config/settings.toml")
-    edgar.set_identity(config.poller.edgar_user_agent)
+    edgar.set_identity(require_edgar_contact(config.poller.edgar_user_agent))
     assumptions = load_assumptions(config.valuation.assumptions_path)
     mapping = fcf.load_fcf_mapping(config.valuation.fcf_mapping_path)
     conn = sqlite3.connect(DB)

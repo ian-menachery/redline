@@ -124,6 +124,8 @@ def _sweep_to_analyzed(conn: sqlite3.Connection) -> int:
     ``correlator_runs`` row is the record that it happened; the diff analyzer
     advances the periodic filings it handles, but an 8-K is never diffed, so
     without this it would sit at ``parsed`` forever even after being flagged.
+    The trigger half is limited to 8-Ks: a 10-K/10-Q also gets a correlator row
+    but must stay ``parsed`` until the diff analyzer has run on it.
     That is what made the dashboard funnel non-monotonic: a flagged 8-K counted
     under Flagged while being excluded from Analyzed.
 
@@ -136,9 +138,12 @@ def _sweep_to_analyzed(conn: sqlite3.Connection) -> int:
         WHERE status = 'parsed'
           AND (
               filing_type = '4'
-              OR EXISTS (
-                  SELECT 1 FROM correlator_runs cr
-                  WHERE cr.accession = filings_seen.accession
+              OR (
+                  filing_type = '8-K'
+                  AND EXISTS (
+                      SELECT 1 FROM correlator_runs cr
+                      WHERE cr.accession = filings_seen.accession
+                  )
               )
           )
         """,

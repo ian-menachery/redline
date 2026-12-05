@@ -11,6 +11,7 @@ Launch: ``streamlit run src/redline/dashboard/app.py``.
 """
 from __future__ import annotations
 
+import html
 import json
 import os
 import sqlite3
@@ -345,7 +346,7 @@ def _render_finding_card(conn: sqlite3.Connection, event: dict) -> None:
     # Topic chips
     if unique_topics:
         chips_html = "".join(
-            ui.topic_chip(t)
+            ui.topic_chip(html.escape(t))
             for t in unique_topics[:10]
         )
         st.markdown(chips_html, unsafe_allow_html=True)
@@ -384,7 +385,7 @@ def _render_finding_card(conn: sqlite3.Connection, event: dict) -> None:
                 if sub_topics:
                     st.markdown(
                         "".join(
-                            ui.topic_chip(_humanize_topic(t))
+                            ui.topic_chip(html.escape(_humanize_topic(t)))
                             for t in sub_topics
                         ),
                         unsafe_allow_html=True,
