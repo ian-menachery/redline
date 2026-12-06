@@ -10,7 +10,7 @@ Phased plan for `redline`. Each phase has explicit deliverables and acceptance s
 - Four planning documents written: `CLAUDE.md`, `ARCHITECTURE.md`, `NOTES.md`, `ROADMAP.md`
 - No code written
 
-## Phase 0.5 — Day 0 spike (~4 hrs, NEXT)
+## Phase 0.5 — Day 0 spike (COMPLETE; findings in `NOTES.md`)
 
 Goal: validate critical assumptions before writing pipeline code.
 
@@ -33,7 +33,7 @@ Goal: validate critical assumptions before writing pipeline code.
 
 **Exit criteria:** if any task reveals a blocker (e.g. `edgartools` can't extract Form 4 plan-adoption text and there's no workaround), pause Phase 1 and address before proceeding. The Form 4 distribution work also unblocks committing to the anomaly score combination formula.
 
-## Phase 1 — MVP (5–7 focused days, or 10–14 part-time)
+## Phase 1 — MVP (COMPLETE: eval 2/3 on the 3 registered events, see `EVAL.md`)
 
 Goal: a working end-to-end system that produces eval scores against all 12 events.
 
@@ -59,6 +59,33 @@ Goal: a working end-to-end system that produces eval scores against all 12 event
 - Score reported per-subsystem and globally (e.g. "diff_analyzer 5/8, correlator 2/3, parser 3/4, global 8/12")
 - Cost log shows < $50 total Phase 1 spend
 - README written and the project is walkthrough-defensible
+
+## Status: frozen as of 2026-12-06
+
+The project is feature-complete for its purpose as a portfolio artifact and is parked until
+an owner review in Aug 2027. It runs, tests pass, and both demos are live. Leaving it as is
+is a fine outcome. If it is picked up again, work from this list, which orders the remaining
+ideas by cost and by what each would add.
+
+**Leave as is.** Both dashboards, the eval set (locked), the 8-ticker watchlist, the DCF scope
+(VRTX and ULTA valued; the others monitored; banks excluded).
+
+**Cheap extensions, in the order to try them.** Effort is rough working time.
+
+| Extension | Effort | What it adds |
+|---|---|---|
+| Labeled evaluation of the Stage 2 gate (about 50 hand-labeled chunks plus a no-LLM baseline) | 3–4 h | The first measured precision for the diff stage, which is the project's headline claim and currently has none. Highest value. |
+| Extract the 10b5-1 plan adoption date from Form 4 text | 4–6 h | Replaces the footnote-regex heuristic with the fact that actually matters, and answers the main finance objection. |
+| Raise test coverage on `eval/replay.py`, `eval/harness.py`, `poller.py` (50–65% today) | 2–3 h | The eval path is the least-tested part. |
+| Move the duplicated dashboard constants into config; turn on strict mypy (`disallow_untyped_defs`, 29 errors) | 3–4 h | Brings the code in line with the repo's own quality rules. |
+| Similar-past-filings retrieval; risk-factor novelty score | 1–2 days each | A visible new capability, but only worth it if the project is being actively shown again. |
+
+**Open decision, not a plan.** The graded eval has a single correlator event and it failed.
+Adding more graded events would break the lock rule (events never get added after
+registration), so a correlator `v2` event set is a decision for the owner to make explicitly,
+with its own tag and timestamp, not something to do by default.
+
+**Out of scope for good.** The list in the last section of this file.
 
 ## Phase 2 — Hardening (post-MVP, pre-interview)
 

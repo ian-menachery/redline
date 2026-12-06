@@ -161,3 +161,23 @@ never built.
 **Why:** `CLAUDE.md` loads in every session, so it should state what is true now.
 
 **Rules out:** Status logs, test counts and phase narratives in `CLAUDE.md`.
+
+---
+
+### 10. Final polish pass and freeze (2026-12-06)
+
+**Decided:** One bounded pass before the project is parked until Aug 2027. Five
+reviewer personas (recruiter, hiring manager, senior engineer, SEC skeptic, designer)
+read the repo and the demos; their findings were merged into one ranked list. Applied:
+a shorter README that states the eval's limits, a not-advice line and neutral
+"unusual insider activity" wording on both dashboards, CSS and chart fixes, re-shot
+screenshots, and removal of `STATE.md` and `AGENT_BRIEF.md` from the public tree. Two
+review bugs were fixed first: the correlator sweep could mark a 10-K/10-Q `analyzed`
+before the diff ran, and model-written topics were not HTML-escaped. The remaining ideas
+are ordered in `ROADMAP.md` under "Status: frozen".
+
+**Why:** The review's main finding was that the diff stage, the headline claim, has no
+measured precision; the README now says so rather than leaving it to a reader to notice.
+
+**Rules out:** New graded eval events (the lock stands), changing DCF assumptions, and
+any further work before the Aug 2027 review unless the owner reopens it.
