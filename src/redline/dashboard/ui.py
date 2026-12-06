@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import math
 from collections import Counter
-from typing import Any
+from typing import Any, Literal
 
 import altair as alt
 
@@ -65,6 +65,9 @@ _CONTENT_MAX_PX = 1080
 # changing the scale is one edit rather than eight literals across two files.
 _SIZE_BODY_PX = 13
 _SIZE_TITLE_PX = 15
+
+# d3's SI suffix writes billions as "G"; finance readers expect "B".
+_BILLIONS_EXPR = "replace(datum.label, 'G', 'B')"
 
 # Chart spacing, in px. Legend sits just above the plot; the title sits a little
 # further off it so the heading reads as a label for the whole figure.
@@ -141,6 +144,11 @@ def page_css() -> str:
     max-width: {_CONTENT_MAX_PX}px;
     padding-top: 2.5rem;
   }}
+  /* Prose measure: the column is wide for charts and tables, which is far too
+     wide for a paragraph (about 115 characters at the full width). */
+  .stMarkdown p {{ max-width: 70ch; }}
+  /* Links on the palette, not Streamlit's default blue. */
+  .stMarkdown a {{ color: {LEDGER}; text-decoration: underline; }}
   /* Inline figures only — never labels, headings or captions. Emitted by
      figure() below; st.dataframe draws to canvas and cannot be reached. */
   .figure {{
@@ -349,10 +357,23 @@ def range_bar(*, ticker: str, bear: float, base: float, bull: float,
     layers = [span, base_pt]
     if reference is not None:
         ref = alt.Chart(alt.Data(values=[{"ref": reference}])).mark_point(
-            shape="diamond", size=90, filled=True, color=GRAPHITE,
+            shape="diamond", size=110, filled=True, color=GRAPHITE,
+            stroke=PAPER, strokeWidth=2,
         ).encode(x="ref:Q",
                  tooltip=[alt.Tooltip("ref:Q", title="Reference price", format="$,.2f")])
         layers.append(ref)
+    # Direct labels, as the docstring promises: the two ends of the range in the
+    # chart's own text, and the base case above its tick.
+    def _end_label(x: float, align: Literal["left", "right"], dx: int) -> alt.Chart:
+        return alt.Chart(alt.Data(values=[{"x": x, "label": f"${x:,.0f}"}])).mark_text(
+            baseline="middle", align=align, dx=dx, color=INK, fontSize=_SIZE_BODY_PX,
+        ).encode(x="x:Q", text="label:N")
+
+    ends = [_end_label(bear, "right", -6), _end_label(bull, "left", 6)]
+    base_lbl = alt.Chart(alt.Data(values=[{"base": base, "label": f"${base:,.0f}"}])
+                         ).mark_text(dy=-22, color=INK, fontSize=_SIZE_BODY_PX,
+                                     fontWeight=600).encode(x="base:Q", text="label:N")
+    layers += [*ends, base_lbl]
     return _themed(alt.layer(*layers), height=120)
 
 
@@ -366,7 +387,8 @@ def fcf_projection(projection: list[dict]) -> alt.Chart:
     chart = alt.Chart(alt.Data(values=rows)).mark_bar().encode(
         x=alt.X("year:O", title="Projection year"),
         xOffset="series:N",
-        y=alt.Y("value:Q", title="Amount (USD)"),
+        y=alt.Y("value:Q", title="Amount (USD)",
+                axis=alt.Axis(format="$.2s", labelExpr=_BILLIONS_EXPR)),
         color=alt.Color("series:N", title=None,
                         scale=alt.Scale(domain=["Free cash flow", "PV of FCF"],
                                         range=CATEGORICAL[:2])),

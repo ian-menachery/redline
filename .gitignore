@@ -47,3 +47,6 @@ spikes/*.log
 
 # Isolated screenshot tooling (Playwright). Never a package dependency.
 .tools/
+
+# External review packet (pasted into other chatbots; not part of the repo)
+.review/

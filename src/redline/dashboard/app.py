@@ -158,11 +158,9 @@ def _render_hero(conn: sqlite3.Connection, counts: dict[str, int]) -> None:
         unsafe_allow_html=True,
     )
     st.markdown(
-        "This tracks eight public companies and compares each new SEC filing "
-        "against that company's previous one, discarding the copy-paste and "
-        "surfacing what actually changed. "
-        "Findings below are ordered by severity. Each one links back to the "
-        "filing it came from."
+        "Compares each new SEC filing from eight public companies against that "
+        "company's previous one, drops the copy-paste, and shows what changed. "
+        "Findings are ordered by severity and link back to the source filing."
     )
 
     analyzed, flagged_distinct = counts["analyzed"], counts["flagged"]
@@ -174,8 +172,13 @@ def _render_hero(conn: sqlite3.Connection, counts: dict[str, int]) -> None:
         f"<strong>{ui.figure(monitored)}</strong> companies monitored · "
         f"<strong>{ui.figure(analyzed)}</strong> filings through the full parse, "
         f"diff and analyze pipeline · <strong>{ui.figure(flagged_distinct)}</strong> "
-        "flagged for a material disclosure change or an insider-trading anomaly.",
+        "flagged for a material disclosure change or unusual insider activity.",
         unsafe_allow_html=True,
+    )
+    st.caption(
+        "Automated analysis of public filings, shown for information only. "
+        "It can be wrong, and it is not investment advice. Insider sales are "
+        "lawful, and a flag implies no wrongdoing."
     )
 
     with st.expander("About this project"):
@@ -192,9 +195,11 @@ def _render_hero(conn: sqlite3.Connection, counts: dict[str, int]) -> None:
             "KeyCorp's FY2022 deposit-and-rate-environment disclosures, Carvana's FY2022 "
             "liquidity stress, and Palantir's late-2024 insider-trading pattern. It correctly "
             "surfaced the disclosure shifts at KeyCorp and Carvana. The Palantir case is a "
-            "documented design trade-off: every Karp transaction in that window was executed "
-            "under a pre-arranged 10b5-1 trading plan, and the system intentionally excludes "
-            "plan-driven trades since they're uncorrelated with then-current filings by design."
+            "documented design trade-off: the Karp transactions in that window were executed "
+            "under pre-arranged 10b5-1 trading plans, and the system deliberately sets "
+            "plan-driven trades aside, since a pre-scheduled sale says little about a "
+            "filing made later. That filter is a heuristic, not a legal determination. "
+            "Three events is a small sample, and two of them are well-known cases."
         )
 
 
@@ -202,19 +207,21 @@ def _render_hero(conn: sqlite3.Connection, counts: dict[str, int]) -> None:
 # Render: sidebar
 # ---------------------------------------------------------------------------
 
-def _render_sidebar(conn: sqlite3.Connection, counts: dict[str, int]) -> dict:
+_FILTER_KEYS = ("filter_company", "filter_filing_type", "filter_flag_reason",
+                "filter_severity")
+
+
+def _clear_filters() -> None:
+    """Button callback: dropping the widget keys returns each filter to its default."""
+    for key in _FILTER_KEYS:
+        st.session_state.pop(key, None)
+
+
+def _render_sidebar(conn: sqlite3.Connection) -> dict:
     st.sidebar.markdown("## Redline")
 
-    # Pipeline status. Same counts the hero and the funnel show — taken from the
-    # one query pass in main() so the three can never disagree.
-    st.sidebar.markdown(
-        f"**Pipeline status**\n\n"
-        f"- 8 companies monitored\n"
-        f"- {counts['analyzed']} of {counts['fetched']} filings analyzed\n"
-        f"- **{counts['flagged']} findings**"
-    )
-    st.sidebar.divider()
-
+    # The counts live in the hero and the funnel below; repeating them here put
+    # the same numbers on screen twice (and this block hardcoded "8 companies").
     # Filters
     st.sidebar.markdown("**Filters**")
     watchlist = _watchlist(conn)
@@ -241,7 +248,7 @@ def _render_sidebar(conn: sqlite3.Connection, counts: dict[str, int]) -> dict:
     flag_opts: list[tuple[str, str | None]] = [
         ("All findings", None),
         ("Disclosure changes", "diff_material"),
-        ("Unusual insider trading", "correlator_anomaly"),
+        ("Unusual insider activity", "correlator_anomaly"),
     ]
     fl_label = st.sidebar.selectbox(
         "Type of finding", [o[0] for o in flag_opts], key="filter_flag_reason",
@@ -395,11 +402,12 @@ def _render_finding_card(conn: sqlite3.Connection, event: dict) -> None:
         # Correlator
         if payload:
             v = payload.get("verdict") or {}
-            st.markdown("#### Insider-trading signal")
+            st.markdown("#### Insider activity")
             ic = st.columns(3)
             ic[0].metric("Anomalous", "Yes" if v.get("anomalous") else "No",
-                         help="Whether the Form 4 pattern near this filing was flagged "
-                              "as anomalous after excluding 10b5-1 plan trades.")
+                         help="Whether the Form 4 pattern near this filing looked unusual "
+                              "after setting 10b5-1 plan trades aside. Not a finding of "
+                              "wrongdoing.")
             ic[1].metric(
                 "Confidence",
                 f"{v.get('confidence', 0):.0%}" if v.get("confidence") is not None else "—",
@@ -492,7 +500,7 @@ def main() -> None:
     # delta-path identity so their session state stops persisting across
     # reruns. Calling the sidebar first avoids the interaction. Visual
     # layout is unchanged (the sidebar renders left regardless of order).
-    filters = _render_sidebar(conn, counts)
+    filters = _render_sidebar(conn)
 
     _render_hero(conn, counts)
     st.divider()
@@ -506,6 +514,7 @@ def main() -> None:
             "**All companies**, or set the filing type back to **All filings**. "
             "The default view, with no filters applied, shows every flagged event."
         )
+        st.button("Clear filters", on_click=_clear_filters)
         st.divider()
         _render_pipeline(conn, counts)
         return
@@ -532,6 +541,10 @@ def main() -> None:
         _render_flag_margin(events_sorted)
     with reading:
         st.subheader(f"Findings ({len(events_sorted)})")
+        # One line of summary above the cards: on a narrow screen the margin rail
+        # drops below every card, so this is the only overview a phone reader gets.
+        band_counts = Counter(_severity(e["materiality_max"])[0] for e in events_sorted)
+        st.caption(" · ".join(f"{n} {band.lower()}" for band, n in band_counts.most_common()))
         for event in events_sorted:
             _render_finding_card(conn, event)
 

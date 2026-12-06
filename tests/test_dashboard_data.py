@@ -41,9 +41,9 @@ def test_humanize_flag_reason_count_survives_an_unknown_reason():
 def test_humanize_flag_reason_count_uses_the_stated_plurals():
     assert _humanize_flag_reason_count("diff_material", 1) == "disclosure change"
     assert _humanize_flag_reason_count("diff_material", 2) == "disclosure changes"
-    # Not a regular noun: naive "s"-suffixing gives "unusual insider tradings".
+    # Not a regular noun: naive "s"-suffixing gives "unusual insider activitys".
     assert _humanize_flag_reason_count("correlator_anomaly", 2) == (
-        "insider-trading anomalies"
+        "unusual insider-activity flags"
     )
 
 

@@ -335,8 +335,10 @@ def _valuation_card(v: dict, ticker: str) -> None:
         st.caption(data.md_escape(
             f"Estimated value range vs. reference price ${ref:,.2f} (as of {disp})."
         ))
-    st.caption("A modeled range from the company's own reported cash flows — "
-               "not a recommendation.")
+    st.caption("A modeled range from the company's reported cash flows plus the "
+               "author's stated assumptions (discount rate, growth path). The "
+               "reference price is for comparison, not a price target. Not a "
+               "recommendation or investment advice.")
 
     if has_range:
         st.altair_chart(

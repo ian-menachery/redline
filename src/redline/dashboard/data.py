@@ -27,16 +27,16 @@ _FILING_LABELS = {
 }
 _FLAG_REASON_LABELS = {
     "diff_material":      "Disclosure change",
-    "correlator_anomaly": "Unusual insider trading",
-    "both":               "Disclosure change + insider trading",
+    "correlator_anomaly": "Unusual insider activity",
+    "both":               "Disclosure change + insider activity",
 }
 # Plurals are stated, not derived. Only the first label is a regular noun —
 # suffixing "s" turns the other two into "unusual insider tradings" and
 # "disclosure change + insider tradings", which pluralises the wrong word.
 _FLAG_REASON_PLURALS = {
     "diff_material":      "disclosure changes",
-    "correlator_anomaly": "insider-trading anomalies",
-    "both":               "disclosure + insider-trading flags",
+    "correlator_anomaly": "unusual insider-activity flags",
+    "both":               "disclosure + insider-activity flags",
 }
 _CHANGE_TYPE_LABELS = {
     "addition":     "New content added",
@@ -164,8 +164,8 @@ def _synthesize_headline(
         v = correlator_payload.get("verdict") or {}
         drivers = v.get("drivers") or []
         if drivers:
-            return f"Insider trading flagged — {drivers[0][:120]}"
-        return "Unusual insider trading pattern flagged"
+            return f"Unusual insider activity flagged — {drivers[0][:120]}"
+        return "Unusual insider activity flagged"
     return "Event flagged"
 
 
