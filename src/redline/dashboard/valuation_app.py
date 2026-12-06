@@ -323,6 +323,14 @@ def _valuation_card(v: dict, ticker: str) -> None:
         st.markdown(_range_prose(v), unsafe_allow_html=True)
     else:
         st.markdown("Modeled range unavailable for this company.")
+    # The two inputs that move the range most, stated beside it so the figure is
+    # read as a function of assumptions, not as a number taken from the filing.
+    detail = _model_detail(v) if has_range else None
+    if detail:
+        a = detail["assumptions"]
+        if a["wacc"] is not None and a["terminal_growth"] is not None:
+            st.caption(f"Base case assumes a {a['wacc']:.1%} discount rate (WACC) "
+                       f"and {a['terminal_growth']:.1%} terminal growth.")
 
     ref, asof = v.get("ref"), v.get("asof")
     if ref:

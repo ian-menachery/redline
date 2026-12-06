@@ -485,7 +485,7 @@ def main() -> None:
     st.set_page_config(
         page_title="Redline · SEC filing monitor",
         layout="wide",
-        initial_sidebar_state="expanded",
+        initial_sidebar_state="collapsed",
     )
     _inject_css()
     conn = _conn()
