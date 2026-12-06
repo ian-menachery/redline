@@ -6,11 +6,9 @@
 
 **Live demos:** [disclosure monitor](https://redline-edgar.streamlit.app/) · [DCF valuations](https://redline-valuations.streamlit.app/) (read-only, no login)
 
-![The disclosure monitor: one finding expanded, showing what changed in the filing, its severity and topics, with a link to the source on EDGAR](docs/dashboard.png)
-
-Every US public company files an annual report (**10-K**), quarterly updates (**10-Q**),
-notices of material events (**8-K**), and a **Form 4** each time an executive trades their own
-stock, all into **EDGAR**, the SEC's public database. These documents are long, and each one is
+US public companies file an annual report (**10-K**), quarterly updates (**10-Q**) and notices
+of material events (**8-K**) into **EDGAR**, the SEC's public database. Officers, directors and
+large shareholders report their own trades on **Form 4**. The reports are long, and each one is
 mostly copy-pasted from the one before it. The useful part is the fraction that *changed*.
 
 **Redline watches eight companies, compares each new filing with that company's previous one,
@@ -21,11 +19,14 @@ public demos serve a frozen snapshot of its output, dated on the page.
 **A real finding.** Carvana's FY2022 10-K, compared with FY2021: the MD&A gained a section on
 the ADESA acquisition, with wholesale vehicle sales up $689 million, and the interest-expense
 and goodwill discussion changed. Redline rated these Major (materiality 0.9) and linked back to
-the filing (screenshot above).
+the filing (screenshot below). The 0.9 is a model-assigned score for ranking, not a legal
+materiality determination.
+
+![The disclosure monitor: one finding expanded, showing what changed in the filing, its severity and topics, with a link to the source on EDGAR](docs/dashboard.png)
 
 It surfaces information. It gives no trade signals or price targets, and it is not real-time.
-The 15-minute interval is a deliberate, polite choice well inside EDGAR's fair-access limit
-(10 requests per second); "scheduled monitoring" is the accurate description.
+The 15-minute interval is a design choice; EDGAR's own limit is 10 requests per second.
+"Scheduled monitoring" is the accurate description.
 
 ## What the evidence supports
 
@@ -44,6 +45,9 @@ global:        2/3
 diff_analyzer  2/2   [PASS] cvna_10k_fy22   [PASS] key_10k_fy22
 correlator     0/1   [FAIL] pltr_karp_form4_2024
 ```
+
+All three were decided by the written pass criterion, not by the LLM-judge fallback
+([`EVAL.md`](EVAL.md) lists the result for each).
 
 **Limits, stated plainly.**
 - Twelve events were drafted at the start; only three were graded in the end, and the other nine
@@ -109,13 +113,16 @@ Two things make this harder than running `diff` on two documents:
 - **Risk factors are sticky.** Companies re-file them near-verbatim, so a plain diff is almost
   all noise. Redline's three-stage filter ([`src/redline/diff/`](src/redline/diff/)) is:
   1. *Rules, no LLM:* normalize dates, currency, percentages and large numbers to tokens,
-     diff paragraphs, drop short changes.
+     diff paragraphs, drop short changes. Known limit: a change that only alters a number
+(a margin going from 18% to 8%) normalizes to identical text and is dropped here.
   2. *Cheap LLM gate:* is this change substantive? (`gpt-4o-mini`, six few-shot anchors.)
   3. *Quality LLM summary:* change type, materiality 0–1, summary, topics (`gpt-4o`, validated
      against a Pydantic schema). Materiality ≥ 0.6 creates a flagged event.
-- **Insider trades are mostly pre-scheduled.** Executives at large firms sell on **10b5-1**
-  plans set up months ahead, so those sales say little about a filing made later. The
-  correlator ([`src/redline/correlator/`](src/redline/correlator/)) sets them aside, scores
+- **Many insider trades are pre-scheduled.** Executives often sell under **10b5-1** plans set
+  up months ahead, so those sales say little about a filing made later. The correlator
+  ([`src/redline/correlator/`](src/redline/correlator/)) joins trades within ±14 days of the
+  filing date (so it includes trades made after the filing, which a reader could not have
+  seen on filing day), sets aside transactions whose footnotes indicate a plan, scores
   three signals on the rest (multi-insider cluster, per-insider volume, direction flip), and a
   quality-role LLM call returns a verdict with its drivers.
 
