@@ -374,7 +374,7 @@ def range_bar(*, ticker: str, bear: float, base: float, bull: float,
                          ).mark_text(dy=-22, color=INK, fontSize=_SIZE_BODY_PX,
                                      fontWeight=600).encode(x="base:Q", text="label:N")
     layers += [*ends, base_lbl]
-    return _themed(alt.layer(*layers), height=120)
+    return _themed(alt.layer(*layers), height=140)
 
 
 def fcf_projection(projection: list[dict]) -> alt.Chart:

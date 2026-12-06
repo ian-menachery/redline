@@ -61,6 +61,10 @@ class Target:
     #: An app-specific selector proving real content rendered, not just chrome.
     content_selector: str
     label: str
+    #: Selectors clicked in order once content has rendered (open a tab, expand a card).
+    clicks: tuple[str, ...] = ()
+    #: Selector scrolled to the top of the frame after the clicks, if any.
+    scroll_to: str | None = None
 
 
 TARGETS = (
@@ -71,6 +75,10 @@ TARGETS = (
         # Severity annotations only exist once findings have rendered.
         content_selector="span.severity-pill",
         label="disclosure monitor",
+        # Open the first finding so the frame shows the before/after, not a
+        # collapsed card, then bring that finding to the top.
+        clicks=('summary:has-text("Show details")',),
+        scroll_to="span.severity-pill",
     ),
     Target(
         script="src/redline/dashboard/valuation_app.py",
@@ -79,6 +87,9 @@ TARGETS = (
         # The Overview page's sector chart; Altair renders into this testid.
         content_selector='[data-testid="stVegaLiteChart"]',
         label="valuation dashboard",
+        # The Overview chart (every sector bar equal) says nothing; the
+        # Valuations page carries the bear/base/bull ranges.
+        clicks=('a:has-text("Valuations")',),
     ),
 )
 
@@ -219,6 +230,17 @@ def _capture(target: Target, *, embed: bool, tmp: Path) -> tuple[Path, float, in
                          "height": _VIEWPORT["height"]})
                     page.set_viewport_size(_VIEWPORT)
                     time.sleep(_SETTLE_SECONDS * attempt)
+                    for selector in target.clicks:
+                        page.locator(selector).first.click(timeout=30_000)
+                        time.sleep(_SETTLE_SECONDS * attempt)
+                    if target.scroll_to:
+                        page.locator(target.scroll_to).first.evaluate(
+                            "e => e.scrollIntoView({block: 'start'})")
+                        # Leave a margin so the card's top edge is not cropped.
+                        page.evaluate(
+                            "document.querySelector('[data-testid=\"stMain\"]')"
+                            ".scrollBy(0, -48)")
+                        time.sleep(1)
                     shot = tmp / f"{target.out.stem}_a{attempt}.png"
                     page.screenshot(path=str(shot), full_page=False)
                 except PlaywrightTimeout:

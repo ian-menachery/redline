@@ -158,8 +158,12 @@ def _synthesize_headline(
                 unique_topics.append(t)
         topic_str = ", ".join(unique_topics[:3])
         n = len(summaries)
+        if topic_str:
+            # Lead with what changed; the count is a qualifier, not the headline.
+            lead = topic_str[0].upper() + topic_str[1:]
+            return lead if n == 1 else f"{lead} ({n} sections changed)"
         what = "disclosure change" if n == 1 else f"{n} disclosure changes"
-        return f"{what} flagged — {topic_str}" if topic_str else f"{what} flagged"
+        return f"{what} flagged"
     if reason in ("correlator_anomaly", "both") and correlator_payload:
         v = correlator_payload.get("verdict") or {}
         drivers = v.get("drivers") or []
