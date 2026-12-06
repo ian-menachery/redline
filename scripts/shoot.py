@@ -239,7 +239,7 @@ def _capture(target: Target, *, embed: bool, tmp: Path) -> tuple[Path, float, in
                         # Leave a margin so the card's top edge is not cropped.
                         page.evaluate(
                             "document.querySelector('[data-testid=\"stMain\"]')"
-                            ".scrollBy(0, -48)")
+                            ".scrollBy(0, -20)")
                         time.sleep(1)
                     shot = tmp / f"{target.out.stem}_a{attempt}.png"
                     page.screenshot(path=str(shot), full_page=False)

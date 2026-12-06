@@ -407,10 +407,10 @@ def page_valuations() -> None:
     st.title("DCF valuations")
     st.markdown(
         "When a company files with the SEC, Redline rebuilds a discounted-cash-flow "
-        "estimate from the numbers **in the filing itself** — reported financials and "
-        "stated guidance — and logs how the estimate moved."
+        "estimate from the company's reported financials and any stated guidance, "
+        "combined with explicit assumptions (discount rate, growth path), and logs "
+        "how the estimate moved."
     )
-    st.divider()
 
     for ticker in VALUED:
         v = _latest_valuation(conn, ticker)

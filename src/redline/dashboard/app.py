@@ -207,6 +207,9 @@ def _render_hero(conn: sqlite3.Connection, counts: dict[str, int]) -> None:
 # Render: sidebar
 # ---------------------------------------------------------------------------
 
+# Topic chips shown in a finding's header; the rest stay in the detail view.
+_HEADER_TOPIC_CHIPS = 5
+
 _FILTER_KEYS = ("filter_company", "filter_filing_type", "filter_flag_reason",
                 "filter_severity")
 
@@ -354,17 +357,14 @@ def _render_finding_card(conn: sqlite3.Connection, event: dict) -> None:
     if unique_topics:
         chips_html = "".join(
             ui.topic_chip(html.escape(t))
-            for t in unique_topics[:10]
+            for t in unique_topics[:_HEADER_TOPIC_CHIPS]
         )
         st.markdown(chips_html, unsafe_allow_html=True)
 
     # Details
     with st.expander("Show details"):
-        # Filing meta
-        mcol = st.columns(3)
-        mcol[0].markdown(f"**Company**\n\n{event['company_name']} ({event['ticker']})")
-        mcol[1].markdown(f"**Filed**\n\n{abs_date}" + (f" · {rel_date}" if rel_date else ""))
-        mcol[2].markdown(f"**Period**\n\n{event.get('period_end') or '—'}")
+        # Company, filing date and period are already in the card header above;
+        # repeating them here only pushed "What changed" down the page.
         st.markdown(
             f"[Open this filing on EDGAR]({_edgar_url(accession, event['cik'])})"
         )

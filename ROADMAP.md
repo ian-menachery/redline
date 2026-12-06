@@ -75,7 +75,7 @@ ideas by cost and by what each would add.
 | Extension | Effort | What it adds |
 |---|---|---|
 | Labeled evaluation of the Stage 2 gate (about 50 hand-labeled chunks plus a no-LLM baseline) | 3–4 h | The first measured precision for the diff stage, which is the project's headline claim and currently has none. Highest value. |
-| Extract the 10b5-1 plan adoption date from Form 4 text | 4–6 h | Replaces the footnote-regex heuristic with the fact that actually matters, and answers the main finance objection. |
+| Extract the 10b5-1 plan adoption date from Form 4 text, and read the structured 10b5-1 checkbox on post-2023 filings | 4–6 h | Replaces the footnote-regex heuristic with the fact that actually matters, and answers the main finance objection. |
 | Raise test coverage on `eval/replay.py`, `eval/harness.py`, `poller.py` (50–65% today) | 2–3 h | The eval path is the least-tested part. |
 | Move the duplicated dashboard constants into config; turn on strict mypy (`disallow_untyped_defs`, 29 errors) | 3–4 h | Brings the code in line with the repo's own quality rules. |
 | Similar-past-filings retrieval; risk-factor novelty score | 1–2 days each | A visible new capability, but only worth it if the project is being actively shown again. |

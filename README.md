@@ -13,16 +13,19 @@ notices of material events (**8-K**), and a **Form 4** each time an executive tr
 stock, all into **EDGAR**, the SEC's public database. These documents are long, and each one is
 mostly copy-pasted from the one before it. The useful part is the fraction that *changed*.
 
-**Redline watches eight companies on a 15-minute schedule, compares each new filing with that
-company's previous one, throws away the cosmetic edits, and shows what is left.** It also sets
-insider trades from the same two-week window next to the filing.
+**Redline watches eight companies, compares each new filing with that company's previous one,
+throws away the cosmetic edits, and shows what is left.** It also sets insider trades from the
+same two-week window next to the filing. The pipeline is built to run every 15 minutes; the
+public demos serve a frozen snapshot of its output, dated on the page.
 
 **A real finding.** Carvana's FY2022 10-K, compared with FY2021: the MD&A gained a section on
-the ADESA acquisition, with wholesale vehicle sales up $689 million, and the liquidity discussion
-changed. Redline flagged both at materiality 0.9 and linked back to the filing (screenshot above).
+the ADESA acquisition, with wholesale vehicle sales up $689 million, and the interest-expense
+and goodwill discussion changed. Redline rated these Major (materiality 0.9) and linked back to
+the filing (screenshot above).
 
-It surfaces information. It gives no trade signals or price targets, and it is not real-time:
-EDGAR's fair-access policy caps polling, so "scheduled monitoring" is the accurate description.
+It surfaces information. It gives no trade signals or price targets, and it is not real-time.
+The 15-minute interval is a deliberate, polite choice well inside EDGAR's fair-access limit
+(10 requests per second); "scheduled monitoring" is the accurate description.
 
 ## What the evidence supports
 
@@ -43,7 +46,8 @@ correlator     0/1   [FAIL] pltr_karp_form4_2024
 ```
 
 **Limits, stated plainly.**
-- Three graded events is a small sample, and the two passes are well-known cases chosen with
+- Twelve events were drafted at the start; only three were graded in the end, and the other nine
+  were deferred, not run. Three graded events is a small sample, and the two passes are well-known cases chosen with
   hindsight, graded by keyword criteria. They show the diff stage *can* find a major change.
   They do not measure its precision, and the Stage 2 gate over-flags (about 56% by the gate
   versus about 29% on a manual scan of one filing pair).
@@ -62,9 +66,10 @@ a 10b5-1 footnote (counted in the operational DB; `data/demo.db` holds a 170-row
 rubric itself describes the sales as plan-based and still expects them to be flagged for
 concentration, which contradicts that design. The criterion was wrong, but it stays as written
 and the FAIL stays. This also means the correlator has no validated evidence yet, and the
-10b5-1 filter is a footnote heuristic (73% hit rate at PLTR, 48% at VRTX), not a legal
-determination: plans can be adopted while holding material non-public information, and the
-adoption date is not extracted. Full reasoning: [`NOTES.md`](NOTES.md) §3 and §11.
+10b5-1 filter is a footnote-text heuristic (73% hit rate at PLTR, 48% at VRTX), not a legal
+determination. It does not read the structured 10b5-1 checkbox that Form 4 has carried since
+2023, and it does not extract the plan adoption date, which is what matters: a plan adopted
+while holding material non-public information is the abuse the SEC's 2023 rules target. Full reasoning: [`NOTES.md`](NOTES.md) §3 and §11.
 
 ## How it works
 
@@ -82,6 +87,7 @@ flowchart LR
     REPLAY[Replay Mode<br/>point-in-time]
 
     EDGAR --> POLL --> FETCH --> PARSE
+    PARSE --> DB
     PARSE --> DIFF
     PARSE --> CORR
     DIFF --> DB
@@ -116,7 +122,8 @@ Two things make this harder than running `diff` on two documents:
 A **DCF valuation layer** ([`src/redline/valuation/`](src/redline/valuation/)) rebuilds
 free cash flow from XBRL financials and runs a bear / base / bull range. A filed 8-K revenue
 guidance figure can replace year-1 growth, and the before/after revaluation is logged. It values
-only VRTX and ULTA. The other four non-financials are monitored, not valued, and the two banks
+only VRTX and ULTA. PLTR, NET, MRNA and CVNA are monitored, not valued: their cash flows
+(high-growth or turnaround) do not anchor an FCF-based DCF. The two banks
 (SCHW, KEY) are excluded because an unlevered-FCF DCF does not fit banks. The ranges depend on
 stated assumptions (discount rate, growth path) in
 [`config/valuation/`](config/valuation/); they are the author's inputs, not figures from a filing.
