@@ -2,7 +2,7 @@
 
 Operating manual for any agent session working in this repo. Reference sections by number in chat (e.g. "see §4"); code, config and docs cite these numbers, so keep them stable. Status and history live in `DECISIONS.md`, not here.
 
-**Parked (2026-11-30):** no new work until Ian's Aug 2027 review. Where it stands and how to resume: `~/projects/ideas/lists/parked.md`. The unreviewed Sep 14–17 work sits in a local-only WIP commit on `pass/redline-readme-counts`, not on GitHub.
+**Parked (2026-11-30):** no new work until Ian's Aug 2027 review. Where it stands and how to resume: `~/projects/ideas/lists/parked.md`. The Sep 14–17 work was reviewed, fixed, merged and pushed to `master` on 2026-12-06 (74bd174); the project is frozen, see `ROADMAP.md` "Status: frozen".
 
 ## §1 — Project summary
 
